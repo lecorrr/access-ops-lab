@@ -2,7 +2,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from accessops.core.access import Account
-from accessops.ports import AlreadyThere, NewAccount, NotThere, Unavailable
+from accessops.ports import AlreadyThere, NewAccount, NotThere, Refused, Unavailable
 
 
 class FakeService:
@@ -15,6 +15,7 @@ class FakeService:
         self.tokens: dict[str, str] = {}  # personal token -> external id
         self.is_down = False
         self.refuses_new = False  # a clash that the list of accounts does not show
+        self.refuses_to_enable = False
 
     def accounts(self) -> list[Account]:
         self._answer()
@@ -33,6 +34,8 @@ class FakeService:
         return external_id
 
     def enable(self, external_id: str) -> None:
+        if self.refuses_to_enable:
+            raise Refused("the service does not let the desk enable accounts")
         self._change(external_id, active=True)
 
     def set_role(self, external_id: str, role: str) -> None:

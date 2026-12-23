@@ -37,6 +37,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+    networks: [databases]
 
   keycloak:
     <<: *service
@@ -54,23 +55,24 @@ services:
       KC_HOSTNAME: http://localhost:8401
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_ENABLED: "true"
-      KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
       JAVA_OPTS_KC_HEAP: -Xms96m -Xmx448m
     ports: ["127.0.0.1:8401:8080"]
     mem_limit: 1100m
     healthcheck:
+      # Its own /health/ready says UP while the first start is still making the master realm.
       test:
         - CMD-SHELL
         - >-
-          exec 3<>/dev/tcp/127.0.0.1/9000 &&
-          printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
-          grep -q '"status": "UP"' <&3
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /realms/master HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          head -1 <&3 | grep -q ' 200 '
       interval: 5s
       timeout: 5s
       retries: 60
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [databases, services, pages]
 
   gitea:
     <<: *service
@@ -101,6 +103,7 @@ services:
       retries: 40
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [databases, services]
 
   mattermost:
     <<: *service
@@ -127,6 +130,7 @@ services:
       retries: 40
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [databases, services]
 
   grafana:
     <<: *service
@@ -160,6 +164,7 @@ services:
       retries: 60
     depends_on:
       postgres: { condition: service_healthy }
+    networks: [databases, services, watch]
 
   openbao:
     <<: *service
@@ -169,7 +174,10 @@ services:
       OPENBAO_SEAL_KEY: ${OPENBAO_SEAL_KEY}
       OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
       OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      OPENBAO_WEB_ROLE_ID: ${OPENBAO_WEB_ROLE_ID}
+      OPENBAO_WEB_SECRET_ID: ${OPENBAO_WEB_SECRET_ID}
       BAO_ADDR: http://127.0.0.1:8200
+    ports: ["127.0.0.1:8407:8200"]
     volumes:
       - openbao-data:/openbao/file
       - ./stack/openbao/openbao.hcl:/openbao/config/openbao.hcl:ro
@@ -180,6 +188,158 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+    networks: [services, pages]
+
+  # Takes copies and gives them back. Nobody can delete one through it, the desk included.
+  backup-server:
+    <<: *service
+    image: restic/rest-server:0.15.0@sha256:5922067eb6f1ed8a632bc56101677ab4968a3b88a28806423e95ebb5eeecdebb
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf '%s' "$$REST_SERVER_PASSWORD" | htpasswd -Bic /run/desk/htpasswd desk &&
+        exec rest-server --path /data --htpasswd-file /run/desk/htpasswd --append-only
+        --private-repos --prometheus --prometheus-no-auth
+    environment:
+      REST_SERVER_PASSWORD: ${REST_SERVER_PASSWORD}
+    ports: ["127.0.0.1:8408:8000"]
+    read_only: true
+    tmpfs: ["/run/desk:mode=0700", "/tmp"]
+    volumes: ["backup-data:/data"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/metrics"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backups, watch]
+
+  # Restores are tried here. Its data lives in memory and is gone with the container.
+  scratch-db:
+    <<: *service
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: "70:70"
+    command: ["postgres", "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "max_wal_size=128MB"]
+    environment:
+      POSTGRES_PASSWORD: ${SCRATCH_DB_PASSWORD}
+    tmpfs: ["/var/lib/postgresql:uid=70,gid=70,mode=0700,size=768m"]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backups]
+
+  # What is outside a real company: its public sites and the registry of its domains.
+  outside:
+    <<: *service
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    user: "1000:1000"
+    read_only: true
+    tmpfs: ["/tmp", "/config:uid=1000", "/data:uid=1000"]
+    volumes:
+      - ./stack/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./stack/outside/sites:/outside/sites:ro
+      - ./stack/outside/registry:/outside/registry:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      services:
+        aliases: [www.dzvin.example, api.dzvin.example, registry.example]
+      watch:
+        aliases: [www.dzvin.example, api.dzvin.example]
+
+  # Runs once per deploy, as the owner of the tables, and refuses a register that has lost
+  # something in use. The desk starts only after it has succeeded.
+  migrate:
+    <<: *service
+    image: access-ops-lab/web:${DESK_VERSION:-dev}
+    build: { context: ., target: web }
+    restart: "no"
+    command: ["accessops", "migrate"]
+    environment:
+      DESK_SERVICE: migrate
+      DESK_SECRET_KEY: ${DESK_SECRET_KEY}
+      DESK_DB_HOST: postgres
+      DESK_DB_USER: accessops_owner
+      DESK_DB_PASSWORD: ${DB_OWNER_PASSWORD}
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 256m
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [databases]
+
+  runner:
+    <<: *service
+    image: access-ops-lab/runner:${DESK_VERSION:-dev}
+    build: { context: ., target: runner }
+    environment: &runner-environment
+      DESK_SERVICE: runner
+      DESK_SECRET_KEY: ${DESK_SECRET_KEY}
+      DESK_DB_HOST: postgres
+      DESK_DB_PASSWORD: ${DB_APP_PASSWORD}
+      DESK_OPENBAO_URL: http://openbao:8200
+      DESK_OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      DESK_OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      DESK_KEYCLOAK_URL: http://keycloak:8080
+      DESK_KEYCLOAK_REALM: dzvin
+      DESK_GITEA_URL: http://gitea:3000
+      DESK_MATTERMOST_URL: http://mattermost:8065
+      DESK_MATTERMOST_TEAM: dzvin
+      DESK_GRAFANA_URL: http://grafana:3000
+      DESK_HR_FILE: /hr/people.csv
+      DESK_RDAP_URL: http://registry.example:8080
+      DESK_CA_FILE: /outside/ca.pem
+      DESK_LIVE_DB_HOST: postgres
+      DESK_GITEA_FILES: /live/gitea
+      DESK_SCRATCH_DB_HOST: scratch-db
+      DESK_SCRATCH_DB_PASSWORD: ${SCRATCH_DB_PASSWORD}
+      DESK_BACKUP_REPOSITORY: rest:http://backup-server:8000/desk/
+      DESK_BACKUP_KEY: ${RESTIC_PASSWORD}
+      DESK_BACKUP_USER: desk
+      DESK_BACKUP_USER_PASSWORD: ${REST_SERVER_PASSWORD}
+    volumes: &runner-volumes
+      - ./stack/hr:/hr:ro
+      - ./stack/outside/authority/ca.pem:/outside/ca.pem:ro
+      - gitea-data:/live/gitea:ro
+      - runner-work:/work
+    read_only: true
+    mem_limit: 512m
+    # A copy that is being made may take a while to finish.
+    stop_grace_period: 2m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:9102/metrics', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 4
+      start_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      openbao: { condition: service_healthy }
+      scratch-db: { condition: service_healthy }
+      backup-server: { condition: service_healthy }
+    networks: [databases, services, backups, watch]
+
+  # The promises of the connectors, checked against the services of this lab: make test-stack
+  stack-tests:
+    <<: *service
+    profiles: [tests]
+    image: access-ops-lab/tests:${DESK_VERSION:-dev}
+    build: { context: ., target: tests }
+    restart: "no"
+    environment: *runner-environment
+    volumes: *runner-volumes
+    read_only: true
+    mem_limit: 512m
+    networks: [databases, services, backups, watch]
 
 volumes:
   postgres-data:
@@ -190,3 +350,14 @@ volumes:
   mattermost-logs:
   grafana-data:
   openbao-data:
+  backup-data:
+  runner-work:
+
+# Who can reach whom. The pages, the only thing people open, see their tables, the sign-in
+# service and the envelopes, and none of the services that the desk manages.
+networks:
+  databases:
+  services:
+  pages:
+  backups:
+  watch:

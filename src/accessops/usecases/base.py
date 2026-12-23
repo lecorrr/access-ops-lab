@@ -11,24 +11,28 @@ from django.db import connection
 
 from accessops.company import Company, Service
 from accessops.registers.models import JournalEntry, Notice, Person
+from accessops.usecases.errors import Busy, DeskError, NotAllowed, NotFound
+
+__all__ = [
+    "DESK_CHANNEL",
+    "RUNNER",
+    "Actor",
+    "Busy",
+    "DeskError",
+    "NotAllowed",
+    "NotFound",
+    "day_and_time",
+    "lock_key",
+    "need_operator",
+    "need_person",
+    "only_one",
+    "record",
+    "service_of",
+    "tell",
+    "tell_all",
+]
 
 DESK_CHANNEL = "#it-desk"
-
-
-class DeskError(Exception):
-    """The request cannot be done, and the message tells the person why."""
-
-
-class NotAllowed(DeskError):
-    """This person may not do this."""
-
-
-class NotFound(DeskError):
-    """There is no such thing, or not for this person."""
-
-
-class Busy(DeskError):
-    """Another run is working on the same service."""
 
 
 @dataclass(frozen=True, slots=True)

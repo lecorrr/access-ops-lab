@@ -22,6 +22,7 @@ from accessops.registers.models import (
     JournalEntry,
     KnownAccount,
     Notice,
+    Order,
     Person,
     RestoreDrill,
     Review,
@@ -108,6 +109,9 @@ class Rows:
             },
             ControlRun: {"control": "backup", "slot": NOW, "started_at": NOW, "started_by": "х"},
             JournalEntry: {"at": NOW, "actor": "х", "action": "х", "subject": "х"},
+            Order: {
+                "kind": "back_up", "service": "code", "asked_by": "х", "asked_at": NOW,
+            },
             Notice: {"to": "х", "text": "х", "created_at": NOW, "next_try_at": NOW},
             Rotation: {
                 "credential": "code-desk", "reason": "too_old", "status": "running",
@@ -239,6 +243,13 @@ BROKEN: dict[str, tuple[type[models.Model], dict[str, Any]]] = {
     "seat_counts_once_per_audit": (SeatCount, ONCE_MORE),
     "seat_counts_idle_are_among_used": (SeatCount, {"idle": 3}),
     "seat_counts_amounts_not_negative": (SeatCount, {"saving": "-1.00"}),
+    "orders_kind_known": (Order, {"kind": "tea"}),
+    "orders_status_known": (Order, {"status": "maybe", "finished_at": LATER}),
+    "orders_asked_by_filled": (Order, {"asked_by": ""}),
+    "orders_finished_after_asking": (Order, {"status": "done", "finished_at": EARLIER}),
+    "orders_finished_with_a_time": (Order, {"status": "done"}),
+    "orders_failure_is_explained": (Order, {"status": "failed", "finished_at": LATER}),
+    "orders_one_at_a_time": (Order, ONCE_MORE),
     "incidents_severity_known": (Incident, {"severity": "odd", "fingerprint": "f2"}),
     "incidents_summary_filled": (Incident, {"summary": "", "fingerprint": "f2"}),
     "incidents_taken_after_opening": (
@@ -256,7 +267,8 @@ NEEDS_A_FIRST = {
     "approvals_one_per_voice", "approvals_two_different_people", "standard_exceptions_one_open",
     "known_accounts_once_per_service", "access_steps_one_open", "findings_one_per_subject",
     "envelopes_one_unopened", "control_runs_one_per_slot", "review_items_once",
-    "sent_reminders_once", "rotations_one_at_a_time", "seat_counts_once_per_audit",
+    "orders_one_at_a_time", "sent_reminders_once", "rotations_one_at_a_time",
+    "seat_counts_once_per_audit",
 }  # fmt: skip
 
 

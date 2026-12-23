@@ -1,9 +1,8 @@
 """Bring the accounts of a service to what the register says, and report the rest."""
 
-import secrets
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.db import transaction
 
@@ -24,6 +23,7 @@ from accessops.usecases.base import (
     service_of,
     tell,
 )
+from accessops.usecases.envelopes import announce, discard, new_password, seal
 from accessops.usecases.grants import explained_roles, wanted_roles
 
 ACCOUNT_FINDINGS = {
@@ -64,18 +64,18 @@ def reconcile(
     service = service_of(company, service_id)
     with only_one(f"accounts {service.id}"):
         accounts = connector.accounts()
-        comparison = _compare(company, service, accounts, now)
+        comparison = compare(company, service, accounts, now)
         remember(service, accounts, comparison.owners, now)
         outcome = Outcome(service.id)
-        outcome.findings = _report(service, comparison.findings, now)
+        outcome.findings = report(service, comparison.findings, now)
         steps, outcome.held_back = _hold_mass_closing(
             company, service, comparison.steps, accounts, confirmed, now
         )
-        people = _people_by_login(step.login for step in steps)
+        people = people_by_login(step.login for step in steps)
         for step in sorted(steps, key=lambda step: ORDER.index(step.kind)):
             person = people[step.login]
             problem = _perform(company, service, connector, envelopes, person, step, now)
-            _log_step(actor, service, person, step, problem, now)
+            _log_step(actor, company, service, person, step, problem, now)
             line = f"{step.kind.value} {step.login}"
             (outcome.failed if problem else outcome.done).append(line)
         if steps:
@@ -84,7 +84,7 @@ def reconcile(
         return outcome
 
 
-def _compare(
+def compare(
     company: Company, service: Service, accounts: Sequence[Account], now: datetime
 ) -> rules.Comparison:
     return rules.compare(
@@ -100,7 +100,7 @@ def _compare(
     )
 
 
-def _people_by_login(logins: Iterable[str]) -> dict[str, Person]:
+def people_by_login(logins: Iterable[str]) -> dict[str, Person]:
     return {person.login: person for person in Person.objects.filter(login__in=set(logins))}
 
 
@@ -113,7 +113,7 @@ def remember(
 ) -> None:
     """Replace what we know about the service's accounts with what it has just said."""
     known = {one.external_id: one for one in KnownAccount.objects.filter(service=service.id)}
-    people = _people_by_login(owners.values())
+    people = people_by_login(owners.values())
     by_login = {person.login: person for person in Person.objects.all()} if accounts else {}
     present = set()
     for account in accounts:
@@ -134,7 +134,7 @@ def remember(
     KnownAccount.objects.filter(service=service.id).exclude(external_id__in=present).delete()
 
 
-def _report(service: Service, found: Collection[rules.Finding], now: datetime) -> int:
+def report(service: Service, found: Collection[rules.Finding], now: datetime) -> int:
     current = [
         findings.Seen(
             ACCOUNT_FINDINGS[one.kind],
@@ -196,7 +196,7 @@ def _perform(
             case StepKind.CREATE:
                 _create(company, service, connector, envelopes, person, step, now)
             case StepKind.ENABLE:
-                connector.enable(step.external_id or "")
+                _open_again(company, service, connector, envelopes, person, step, now)
             case StepKind.SET_ROLE:
                 connector.set_role(step.external_id or "", step.role or "")
             case StepKind.DISABLE:
@@ -204,11 +204,6 @@ def _perform(
     except OutsideError as error:
         return str(error)
     return ""
-
-
-def new_password() -> str:
-    # Long enough to be the only factor, with the characters that composition rules ask for.
-    return f"{secrets.token_urlsafe(18)}-aA1"
 
 
 def _create(
@@ -232,36 +227,35 @@ def _create(
         raise
 
 
-def seal(
+def _open_again(
     company: Company,
     service: Service,
+    connector: ServiceConnector,
     envelopes: EnvelopeStore,
     person: Person,
-    password: str,
+    step: Step,
     now: datetime,
-) -> Envelope:
-    """Put a first password where only its owner can read it, once."""
-    lives = timedelta(hours=company.policy.first_password_lives_hours)
-    envelopes.put(envelope_path(service, person), password, lives)
-    with transaction.atomic():
-        Envelope.objects.filter(person=person, service=service.id, opened_at__isnull=True).delete()
-        return Envelope.objects.create(
-            person=person, service=service.id, sealed_at=now, expires_at=now + lives
-        )
-
-
-def discard(service: Service, envelopes: EnvelopeStore, person: Person) -> None:
-    Envelope.objects.filter(person=person, service=service.id, opened_at__isnull=True).delete()
-    envelopes.discard(envelope_path(service, person))
-
-
-def envelope_path(service: Service, person: Person) -> str:
-    return f"{person.login}/{service.id}"
+) -> None:
+    """The password from before does not come back to life together with the account."""
+    password = new_password()
+    seal(company, service, envelopes, person, password, now)
+    try:
+        connector.set_first_password(step.external_id or "", password)
+        connector.enable(step.external_id or "")
+    except OutsideError:
+        discard(service, envelopes, person)
+        raise
 
 
 @transaction.atomic
 def _log_step(
-    actor: Actor, service: Service, person: Person, step: Step, problem: str, now: datetime
+    actor: Actor,
+    company: Company,
+    service: Service,
+    person: Person,
+    step: Step,
+    problem: str,
+    now: datetime,
 ) -> None:
     AccessStep.objects.create(
         person=person,
@@ -285,12 +279,10 @@ def _log_step(
     )  # fmt: skip
     if problem or person.has_left(now):
         return
-    if step.kind is StepKind.CREATE:
-        tell(DESK_CHANNEL, f"Створено запис {person.login} у «{service.name}».", now)
-        if service.connector != "mattermost":
-            text = f"У «{service.name}» ({service.url}) для вас створено запис {person.login}. "
-            text += "Перший пароль чекає в службі доступів, його видно один раз."
-            tell(person.login, text, now)
+    if step.kind in {StepKind.CREATE, StepKind.ENABLE}:
+        what = "Створено" if step.kind is StepKind.CREATE else "Знову відкрито"
+        tell(DESK_CHANNEL, f"{what} запис {person.login} у «{service.name}».", now)
+        announce(company, service, person, now)
 
 
 def reset_password(
@@ -323,154 +315,8 @@ def reset_password(
             discard(service, envelopes, account.person)
             raise
     record(actor, "account.password_reset", login, now, service=service.id)
-    tell(login, f"Новий пароль до «{service.name}» чекає в службі доступів.", now)
+    announce(company, service, account.person, now)
     return envelope
-
-
-# --- services without an API
-
-
-def plan_by_hand(actor: Actor, company: Company, service_id: str, now: datetime) -> Outcome:
-    """The same comparison against the last known list; the steps become tasks for a person."""
-    need_operator(actor)
-    service = service_of(company, service_id)
-    accounts = [
-        Account(one.external_id, one.login, one.email, one.role or None, one.active, one.last_seen)
-        for one in KnownAccount.objects.filter(service=service.id)
-    ]
-    comparison = _compare(company, service, accounts, now)
-    outcome = Outcome(service.id, findings=_report(service, comparison.findings, now))
-    people = _people_by_login(step.login for step in comparison.steps)
-    with transaction.atomic():
-        waiting = {
-            (task.person.login, task.kind, task.external_id): task
-            for task in AccessStep.objects.select_for_update(of=("self",))
-            .select_related("person")
-            .filter(service=service.id, status=AccessStep.Status.OPEN)
-        }
-        for step in comparison.steps:
-            key = (step.login, step.kind.value, step.external_id or "")
-            task = waiting.pop(key, None)
-            if task is None:
-                _open_task(actor, service, people[step.login], step, now)
-            elif task.role != (step.role or ""):
-                task.role = step.role or ""
-                task.save(update_fields=["role"])
-        for task in waiting.values():
-            _finish(task, AccessStep.Status.DROPPED, actor, "більше не потрібно", now)
-    outcome.waiting = len(comparison.steps)
-    return outcome
-
-
-def _open_task(actor: Actor, service: Service, person: Person, step: Step, now: datetime) -> None:
-    urgent = step.kind is StepKind.DISABLE
-    AccessStep.objects.create(
-        person=person,
-        service=service.id,
-        kind=step.kind.value,
-        role=step.role or "",
-        cause=step.cause.value,
-        external_id=step.external_id or "",
-        by_hand=True,
-        status=AccessStep.Status.OPEN,
-        opened_at=now,
-        # Closing waits for nobody; opening has until the end of the next day.
-        due_at=now + (timedelta(hours=2) if urgent else timedelta(days=1)),
-    )
-    record(
-        actor, "task.opened", person.login, now,
-        service=service.id, kind=step.kind.value, role=step.role, cause=step.cause.value,
-    )  # fmt: skip
-
-
-def _finish(task: AccessStep, status: str, actor: Actor, note: str, now: datetime) -> None:
-    task.status = status
-    task.finished_at = now
-    task.finished_by = actor.login
-    task.note = note
-    task.save(update_fields=["status", "finished_at", "finished_by", "note"])
-    record(
-        actor, f"task.{status}", task.person.login, now,
-        service=task.service, kind=task.kind, role=task.role,
-    )  # fmt: skip
-
-
-@transaction.atomic
-def finish_task(
-    actor: Actor, company: Company, task_id: int, note: str, now: datetime
-) -> AccessStep:
-    """An operator has done by hand what a task asked for.
-
-    The account is remembered as they say, marked unconfirmed until the next list exported from
-    the service shows the same.
-    """
-    need_operator(actor)
-    task = (
-        AccessStep.objects.select_for_update(of=("self",))
-        .select_related("person")
-        .filter(pk=task_id, status=AccessStep.Status.OPEN)
-        .first()
-    )
-    if task is None:
-        raise NotFound("Такого відкритого завдання немає.")
-    service = service_of(company, task.service)
-    if task.kind == StepKind.CREATE.value:
-        KnownAccount.objects.create(
-            service=service.id,
-            external_id=task.person.login,  # as in the lists that are imported later
-            login=task.person.login,
-            email=task.person.email,
-            role=task.role,
-            active=True,
-            person=task.person,
-            first_seen_at=now,
-            checked_at=now,
-            confirmed=False,
-        )
-    else:
-        account = KnownAccount.objects.get(service=service.id, external_id=task.external_id)
-        if task.kind == StepKind.SET_ROLE.value:
-            account.role = task.role
-        else:
-            account.active = task.kind == StepKind.ENABLE.value
-        account.confirmed = False
-        account.checked_at = now
-        account.save(update_fields=["role", "active", "confirmed", "checked_at"])
-    _finish(task, AccessStep.Status.DONE, actor, note.strip(), now)
-    return task
-
-
-def import_list(
-    actor: Actor, company: Company, service_id: str, accounts: Sequence[Account], now: datetime
-) -> Outcome:
-    """Take the user list exported from a service as the truth about it."""
-    need_operator(actor)
-    service = service_of(company, service_id)
-    if not service.by_hand:
-        raise DeskError("Цей сервіс служба доступів читає сама.")
-    if not accounts:
-        raise DeskError("У списку немає жодного запису. Перевірте файл.")
-    if unknown := {one.role for one in accounts if one.role} - set(service.ranked):
-        raise DeskError(f"У реєстрі немає ролей: {', '.join(sorted(unknown))}.")
-    claimed = {
-        one.login: one for one in KnownAccount.objects.filter(service=service.id, confirmed=False)
-    }
-    people = [
-        rules.Person(person.login, person.email, person.has_left(now))
-        for person in Person.objects.all()
-    ]
-    remember(service, accounts, rules.owners_of(accounts, people), now)
-    really = {one.login: one for one in accounts}
-    wrong = sorted(
-        login
-        for login, claim in claimed.items()
-        if (login in really and really[login].active) != claim.active
-    )
-    record(actor, "list.imported", service.id, now, accounts=len(accounts), not_as_said=wrong)
-    if wrong:
-        text = f"«{service.name}»: позначено зробленим, але у списку не так: {', '.join(wrong)}."
-        tell(DESK_CHANNEL, text, now)
-    return plan_by_hand(actor, company, service_id, now)
 
 
 def close_found_account(

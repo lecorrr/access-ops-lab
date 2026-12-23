@@ -6,7 +6,7 @@ import pytest
 
 from accessops.core.triage import Severity
 from accessops.registers.models import Incident
-from accessops.usecases import accounts, incidents, requests, upkeep
+from accessops.usecases import by_hand, incidents, requests, upkeep
 from accessops.usecases.base import DeskError, NotAllowed, NotFound
 from accessops.usecases.incidents import Alert
 from accessops.usecases.requests import Ask
@@ -144,7 +144,7 @@ def test_the_next_shift_reads_everything_that_is_open(settled: World, incident: 
         settled.actor(DEVELOPER), settled.company, DEVELOPER, Ask("code", "admin", 2, "х"),
         settled.now,
     )  # fmt: skip
-    accounts.plan_by_hand(operator, settled.company, "crm", settled.now)
+    by_hand.plan(operator, settled.company, "crm", settled.now)
     settled.domains.ends["test.example"] = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
     del settled.certificates.facts["www.test.example"]
     upkeep.collect_deadlines(

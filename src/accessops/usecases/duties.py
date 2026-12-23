@@ -11,6 +11,7 @@ from accessops.registers.models import Deadline, RestoreDrill, Rotation, SeatCou
 from accessops.usecases import (
     accounts,
     backups,
+    by_hand,
     credentials,
     grants,
     incidents,
@@ -77,7 +78,7 @@ def check_access(company: Company, outside: Outside, clock: Clock) -> Result:
             continue
         try:
             if service.by_hand:
-                outcome = accounts.plan_by_hand(RUNNER, company, service.id, clock())
+                outcome = by_hand.plan(RUNNER, company, service.id, clock())
             else:
                 outcome = accounts.reconcile(
                     RUNNER, company, service.id, outside.services[service.id],

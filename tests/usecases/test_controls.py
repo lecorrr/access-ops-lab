@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from accessops.registers.models import ControlRun, Finding, KnownAccount, Notice
-from accessops.usecases import controls, notices
+from accessops.usecases import by_hand, controls, notices
 from accessops.usecases.base import DeskError, NotAllowed, NotFound, lock_key
 from accessops.usecases.controls import Result
 from accessops.usecases.duties import duties
@@ -182,12 +182,11 @@ def test_what_quietly_went_out_of_date_becomes_a_finding(settled: World) -> None
 
 def test_a_fresh_list_settles_the_finding_about_the_old_one(settled: World) -> None:
     from accessops.core.access import Account
-    from accessops.usecases import accounts
 
     settled.run_due()
     assert Finding.objects.filter(kind="list_old", status="open").exists()
     listed = [Account("1", "mariia.prodazh", "m@test.example", "manager", active=True)]
-    accounts.import_list(settled.actor(OPERATOR), settled.company, "crm", listed, settled.now)
+    by_hand.import_list(settled.actor(OPERATOR), settled.company, "crm", listed, settled.now)
     settled.later(days=1)
     settled.run_due()
     assert not Finding.objects.filter(kind="list_old", status="open").exists()

@@ -13,6 +13,7 @@ name = "access-ops-lab"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "django" },
     { name = "gunicorn" },
     { name = "httpx" },
@@ -28,7 +29,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "coverage" },
-    { name = "cryptography" },
     { name = "django-stubs", extra = ["compatible-mypy"] },
     { name = "hypothesis" },
     { name = "import-linter" },
@@ -43,6 +43,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=46" },
     { name = "django", specifier = ">=6.1,<6.2" },
     { name = "gunicorn", specifier = ">=25" },
     { name = "httpx", specifier = ">=0.28" },
@@ -58,7 +59,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "coverage", extras = ["toml"], specifier = ">=7.11" },
-    { name = "cryptography", specifier = ">=46" },
     { name = "django-stubs", extras = ["compatible-mypy"], specifier = ">=6.0" },
     { name = "hypothesis", specifier = ">=6.150" },
     { name = "import-linter", specifier = ">=2.7" },

@@ -40,13 +40,18 @@ GENERATED: dict[str, Callable[[], str]] = {
     "MATTERMOST_ADMIN_PASSWORD": password,
     "GRAFANA_ADMIN_PASSWORD": password,
     "GITEA_SECRET_KEY": password,
-    # OpenBao: the key that unseals it after a restart, and the desk's way in.
+    # OpenBao: the key that unseals it after a restart, and two ways in. The runner's reads the
+    # passwords of the services; the one of the pages opens envelopes and nothing else.
     "OPENBAO_SEAL_KEY": seal_key,
     "OPENBAO_ROLE_ID": password,
     "OPENBAO_SECRET_ID": password,
-    # Backups: the repository's encryption password and the account on the backup server.
+    "OPENBAO_WEB_ROLE_ID": password,
+    "OPENBAO_WEB_SECRET_ID": password,
+    # Backups: the repository's encryption password, the account on the backup server, and the
+    # throwaway database where restores are tried.
     "RESTIC_PASSWORD": password,
     "REST_SERVER_PASSWORD": password,
+    "SCRATCH_DB_PASSWORD": password,
     # The desk.
     "DESK_SECRET_KEY": lambda: secrets.token_urlsafe(48),
     "DESK_OIDC_CLIENT_SECRET": password,

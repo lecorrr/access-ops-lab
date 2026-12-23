@@ -8,7 +8,7 @@ import pytest
 from accessops.core.access import Account
 from accessops.ports import CertificateFacts
 from accessops.registers.models import Deadline, Finding, SeatCount
-from accessops.usecases import accounts, upkeep
+from accessops.usecases import by_hand, upkeep
 from tests.world import DEPUTY, DEVELOPER, OPERATOR, OWNER, SELLER, World
 
 
@@ -116,7 +116,7 @@ def crm_list(settled: World) -> World:
         Account("1", SELLER, "mariia.prodazh@test.example", "manager", True, settled.now),
         Account("2", DEVELOPER, "petro.rozrobnyk@test.example", "manager", True, seen),
     ]
-    accounts.import_list(settled.actor(OPERATOR), settled.company, "crm", listed, settled.now)
+    by_hand.import_list(settled.actor(OPERATOR), settled.company, "crm", listed, settled.now)
     return settled
 
 
@@ -137,7 +137,7 @@ def test_more_people_than_seats_is_a_finding(settled: World) -> None:
         for number in range(4)
     ]
     operator = settled.actor(OPERATOR)
-    accounts.import_list(operator, settled.company, "crm", listed, settled.now)
+    by_hand.import_list(operator, settled.company, "crm", listed, settled.now)
     upkeep.audit_seats(operator, settled.company, settled.now)
     assert Finding.objects.get(kind="seats_over").detail == "«CRM»: 4 людей на 3 місць."
     assert SeatCount.objects.get().saving == 0
@@ -146,6 +146,6 @@ def test_more_people_than_seats_is_a_finding(settled: World) -> None:
 def test_a_list_without_sign_in_times_accuses_nobody(settled: World) -> None:
     operator = settled.actor(OPERATOR)
     listed = [Account("1", SELLER, "mariia.prodazh@test.example", "manager", active=True)]
-    accounts.import_list(operator, settled.company, "crm", listed, settled.now)
+    by_hand.import_list(operator, settled.company, "crm", listed, settled.now)
     settled.later(days=100)
     assert upkeep.audit_seats(operator, settled.company, settled.now)[0].idle == 0

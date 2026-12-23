@@ -7,6 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
+    "cryptography>=46",
     "django>=6.1,<6.2",
     "gunicorn>=25",
     "httpx>=0.28",
@@ -23,7 +24,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "coverage[toml]>=7.11",
-    "cryptography>=46",
     "django-stubs[compatible-mypy]>=6.0",
     "hypothesis>=6.150",
     "import-linter>=2.7",
@@ -70,8 +70,8 @@ max-args = 7
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S311", "PLR0913"]
 "src/accessops/cli.py" = ["T20"]
-"stack/**" = ["T20", "INP001"]
-"scripts/**" = ["T20", "INP001"]
+"stack/**" = ["T20", "INP001", "S603", "S607"]
+"scripts/**" = ["T20", "INP001", "S603", "S607"]
 
 [tool.mypy]
 strict = true

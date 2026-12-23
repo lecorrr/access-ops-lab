@@ -1,0 +1,26 @@
+# The outside world of the lab: the company's two sites, and the registry of its domains.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+https://www.dzvin.example:8443 {
+	tls /outside/sites/www.dzvin.example.pem /outside/sites/www.dzvin.example.key
+	respond "Дзвін"
+}
+
+https://api.dzvin.example:8443 {
+	tls /outside/sites/api.dzvin.example.pem /outside/sites/api.dzvin.example.key
+	respond `{"status":"ok"}`
+}
+
+http://registry.example:8080 {
+	root * /outside/registry
+	header Content-Type application/rdap+json
+	file_server
+}
+
+:8081 {
+	respond /health "ok"
+}

@@ -13,7 +13,7 @@ from accessops.registers.models import (
     Grant,
     KnownAccount,
 )
-from accessops.usecases import accounts, envelopes, findings, grants
+from accessops.usecases import accounts, by_hand, envelopes, findings, grants
 from accessops.usecases.base import Busy, DeskError, NotAllowed, NotFound, lock_key
 from tests.world import (
     DEVELOPER,
@@ -95,6 +95,41 @@ def test_a_leavers_account_closes_with_its_sessions_and_tokens(settled: World) -
     assert settled.code.sessions == set()
     assert settled.code.tokens == {}
     assert KnownAccount.objects.get(service="code", login=DEVELOPER).active is False
+
+
+def leave_and_come_back(world: World) -> None:
+    """The developer's last day passes, and then the HR table says it was a mistake."""
+    world.change_hr("E5", last_day=date(2026, 12, 23))
+    world.sync()
+    world.later(hours=15)
+    world.bring_up_to_date()
+    world.reconcile("code")
+    world.change_hr("E5", last_day=None)
+    world.sync()
+    world.bring_up_to_date()
+
+
+def test_a_reopened_account_gets_a_new_password_and_not_the_old_one(settled: World) -> None:
+    external_id = settled.code.account(DEVELOPER).external_id
+    old = settled.code.passwords[external_id]
+    leave_and_come_back(settled)
+    assert settled.reconcile("code").done == [f"enable {DEVELOPER}"]
+    assert settled.code.account(DEVELOPER).active
+    envelope = Envelope.objects.get(person__login=DEVELOPER, service="code", opened_at__isnull=True)
+    password = envelopes.open_envelope(
+        settled.actor(DEVELOPER), settled.company, envelope.pk, settled.envelopes, settled.now
+    )
+    assert password == settled.code.passwords[external_id] != old
+
+
+def test_an_account_that_did_not_reopen_leaves_no_envelope(settled: World) -> None:
+    leave_and_come_back(settled)
+    settled.code.refuses_to_enable = True
+    outcome = settled.reconcile("code")
+    assert (outcome.done, outcome.failed) == ([], [f"enable {DEVELOPER}"])
+    assert not settled.code.account(DEVELOPER).active
+    assert not Envelope.objects.filter(person__login=DEVELOPER, service="code").exists()
+    assert f"{DEVELOPER}/code" not in settled.envelopes.paths()
 
 
 def test_an_account_that_nobody_knows_is_a_finding_and_stays_open(settled: World) -> None:
@@ -220,7 +255,7 @@ def test_work_by_hand_becomes_a_task_and_the_same_task_is_not_opened_twice(
 ) -> None:
     operator = settled.actor(OPERATOR)
     for _ in range(2):
-        outcome = accounts.plan_by_hand(operator, settled.company, "crm", settled.now)
+        outcome = by_hand.plan(operator, settled.company, "crm", settled.now)
         assert outcome.waiting == 1
     task = AccessStep.objects.get(service="crm")
     assert (task.person.login, task.kind, task.role) == (SELLER, "create", "manager")
@@ -229,36 +264,36 @@ def test_work_by_hand_becomes_a_task_and_the_same_task_is_not_opened_twice(
 
 def test_a_finished_task_is_believed_until_the_list_says_otherwise(settled: World) -> None:
     operator = settled.actor(OPERATOR)
-    accounts.plan_by_hand(operator, settled.company, "crm", settled.now)
+    by_hand.plan(operator, settled.company, "crm", settled.now)
     task = AccessStep.objects.get(service="crm")
-    accounts.finish_task(operator, settled.company, task.pk, "запрошено", settled.now)
+    by_hand.finish_task(operator, settled.company, task.pk, "запрошено", settled.now)
     assert KnownAccount.objects.get(service="crm").confirmed is False
-    assert accounts.plan_by_hand(operator, settled.company, "crm", settled.now).waiting == 0
+    assert by_hand.plan(operator, settled.company, "crm", settled.now).waiting == 0
 
     someone_else = Account("ann", "ann", "ann@else.example", "manager", active=True)
-    outcome = accounts.import_list(operator, settled.company, "crm", [someone_else], settled.now)
+    outcome = by_hand.import_list(operator, settled.company, "crm", [someone_else], settled.now)
     assert (outcome.waiting, outcome.findings) == (1, 1)
     assert any(f"не так: {SELLER}" in text for text in settled.told("#it-desk"))
 
 
 def test_a_task_that_is_no_longer_needed_is_dropped(settled: World) -> None:
     operator = settled.actor(OPERATOR)
-    accounts.plan_by_hand(operator, settled.company, "crm", settled.now)
+    by_hand.plan(operator, settled.company, "crm", settled.now)
     settled.change_hr("E7", department="ІТ", position="Інженер")
     settled.sync()
     settled.bring_up_to_date()
-    accounts.plan_by_hand(operator, settled.company, "crm", settled.now)
+    by_hand.plan(operator, settled.company, "crm", settled.now)
     assert AccessStep.objects.get(service="crm").status == "dropped"
 
 
 def test_a_leavers_task_is_urgent(settled: World) -> None:
     operator = settled.actor(OPERATOR)
     seller = Account("m", SELLER, "mariia.prodazh@test.example", "manager", active=True)
-    accounts.import_list(operator, settled.company, "crm", [seller], settled.now)
+    by_hand.import_list(operator, settled.company, "crm", [seller], settled.now)
     settled.change_hr("E7", last_day=date(2026, 12, 22))
     settled.sync()
     settled.bring_up_to_date()
-    accounts.plan_by_hand(operator, settled.company, "crm", settled.now)
+    by_hand.plan(operator, settled.company, "crm", settled.now)
     task = AccessStep.objects.get(service="crm", kind="disable")
     assert task.cause == "left"
     assert task.due_at - task.opened_at == timedelta(hours=2)
@@ -276,7 +311,7 @@ def test_a_list_that_makes_no_sense_is_refused(
     settled: World, service: str, listed: list[Account], message: str
 ) -> None:
     with pytest.raises(DeskError, match=message):
-        accounts.import_list(settled.actor(OPERATOR), settled.company, service, listed, settled.now)
+        by_hand.import_list(settled.actor(OPERATOR), settled.company, service, listed, settled.now)
 
 
 # --- giving access back
@@ -345,3 +380,36 @@ def test_a_password_is_not_reset_for_somebody_without_an_account(settled: World)
             settled.actor(OPERATOR), settled.company, "code", SECURITY,
             settled.code, settled.envelopes, settled.now,
         )  # fmt: skip
+
+
+# --- the password that opens the desk itself
+
+
+def test_an_operator_hands_over_only_the_sign_in_password(settled: World) -> None:
+    operator = settled.actor(OPERATOR)
+    waiting = {one.person.login: one for one in envelopes.to_hand_over(
+        operator, settled.company, settled.now
+    )}  # fmt: skip
+    password = envelopes.hand_over(
+        operator, settled.company, waiting[DEVELOPER].pk, settled.envelopes, settled.now
+    )
+    assert password == settled.login.passwords[settled.login.account(DEVELOPER).external_id]
+    assert settled.journal("envelope.handed_over") == [DEVELOPER]
+
+    other = Envelope.objects.get(person__login=DEVELOPER, service="code")
+    with pytest.raises(NotAllowed, match="бачить сама"):
+        envelopes.hand_over(operator, settled.company, other.pk, settled.envelopes, settled.now)
+    with pytest.raises(NotAllowed, match="лише оператор"):
+        envelopes.hand_over(
+            settled.actor(DEVELOPER), settled.company, waiting[SELLER].pk, settled.envelopes,
+            settled.now,
+        )  # fmt: skip
+
+
+def test_who_is_told_about_a_first_password(world: World) -> None:
+    world.bring_up_to_date()
+    world.reconcile("login")
+    world.reconcile("code")
+    assert not [text for text in world.told(DEVELOPER) if "login.test.example" in text]
+    assert any("Передайте petro.rozrobnyk" in text for text in world.told("#it-desk"))
+    assert any("чекає в службі доступів" in text for text in world.told(DEVELOPER))

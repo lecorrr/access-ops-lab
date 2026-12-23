@@ -16,6 +16,7 @@ from accessops.registers.models.journal import (
     JournalEntry,
     Notice,
 )
+from accessops.registers.models.orders import Order, OrderKind
 from accessops.registers.models.people import DeskUser, Person
 from accessops.registers.models.reviews import Review, ReviewItem
 from accessops.registers.models.upkeep import (
@@ -48,6 +49,8 @@ __all__ = [
     "JournalEntry",
     "KnownAccount",
     "Notice",
+    "Order",
+    "OrderKind",
     "Person",
     "RestoreDrill",
     "Review",

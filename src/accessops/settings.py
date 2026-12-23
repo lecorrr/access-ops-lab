@@ -6,7 +6,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from accessops import __version__
+from accessops import __version__, logs
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -25,8 +25,8 @@ def flag(name: str, default: bool) -> bool:
     return value == "true"
 
 
-def folder(name: str, default: str) -> Path:
-    path = Path(os.environ.get(name, default))
+def folder(name: str) -> Path:
+    path = Path(required(name))
     if not path.is_dir():
         raise ImproperlyConfigured(f"{name}: {path} is not a folder")
     return path
@@ -73,5 +73,7 @@ USE_I18N = True
 USE_TZ = True
 
 # Where the register, the HR table and the runbooks are.
-COMPANY_DIR = folder("DESK_COMPANY_DIR", "company")
-RUNBOOKS_DIR = folder("DESK_RUNBOOKS_DIR", "docs/uk/runbooks")
+COMPANY_DIR = folder("DESK_COMPANY_DIR")
+RUNBOOKS_DIR = folder("DESK_RUNBOOKS_DIR")
+
+LOGGING = logs.configuration(service=os.environ.get("DESK_SERVICE", "accessops"))

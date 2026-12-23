@@ -1,0 +1,16 @@
+# Everything is left out unless it is named here, so that no secret can end up in an image.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+!company
+!docs
+docs/*
+!docs/uk
+docs/uk/*
+!docs/uk/runbooks
+!tests
+**/__pycache__
+**/*.pyc

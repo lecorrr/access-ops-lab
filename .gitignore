@@ -12,5 +12,4 @@ htmlcov/
 .import_linter_cache/
 dist/
 staticfiles/
-stack/caddy/certs/
-/var/
+stack/outside/

@@ -43,17 +43,29 @@ initialize "store" {
   }
 }
 
+# Two ways in, for two processes. The runner replaces the passwords of the services and seals
+# first passwords, which it cannot read back. The pages open those and can do nothing else.
 initialize "desk" {
-  request "policy" {
+  request "runner-policy" {
     operation = "update"
-    path      = "sys/policies/acl/desk"
+    path      = "sys/policies/acl/desk-runner"
     data = {
       policy = <<-RULES
         path "ops/data/*"           { capabilities = ["create", "read", "update"] }
         path "ops/metadata/*"       { capabilities = ["read", "list"] }
         path "ops/destroy/*"        { capabilities = ["update"] }
-        path "envelopes/data/*"     { capabilities = ["create", "read", "update"] }
-        path "envelopes/metadata/*" { capabilities = ["create", "update", "delete", "read"] }
+        path "envelopes/data/*"     { capabilities = ["create", "update"] }
+        path "envelopes/metadata/*" { capabilities = ["create", "update", "delete"] }
+      RULES
+    }
+  }
+  request "web-policy" {
+    operation = "update"
+    path      = "sys/policies/acl/desk-web"
+    data = {
+      policy = <<-RULES
+        path "envelopes/data/*"     { capabilities = ["read"] }
+        path "envelopes/metadata/*" { capabilities = ["delete"] }
       RULES
     }
   }
@@ -62,27 +74,50 @@ initialize "desk" {
     path      = "sys/auth/approle"
     data      = { type = "approle" }
   }
-  request "role" {
+  request "runner" {
     operation = "update"
-    path      = "auth/approle/role/desk"
+    path      = "auth/approle/role/desk-runner"
     data = {
-      token_policies = ["desk"]
+      token_policies = ["desk-runner"]
       token_ttl      = "20m"
       token_max_ttl  = "1h"
     }
   }
-  request "role-id" {
+  request "runner-role-id" {
     operation = "update"
-    path      = "auth/approle/role/desk/role-id"
+    path      = "auth/approle/role/desk-runner/role-id"
     data = {
       role_id = { eval_type = "string", eval_source = "env", env_var = "OPENBAO_ROLE_ID" }
     }
   }
-  request "secret-id" {
+  request "runner-secret-id" {
     operation = "update"
-    path      = "auth/approle/role/desk/custom-secret-id"
+    path      = "auth/approle/role/desk-runner/custom-secret-id"
     data = {
       secret_id = { eval_type = "string", eval_source = "env", env_var = "OPENBAO_SECRET_ID" }
+    }
+  }
+  request "web" {
+    operation = "update"
+    path      = "auth/approle/role/desk-web"
+    data = {
+      token_policies = ["desk-web"]
+      token_ttl      = "20m"
+      token_max_ttl  = "1h"
+    }
+  }
+  request "web-role-id" {
+    operation = "update"
+    path      = "auth/approle/role/desk-web/role-id"
+    data = {
+      role_id = { eval_type = "string", eval_source = "env", env_var = "OPENBAO_WEB_ROLE_ID" }
+    }
+  }
+  request "web-secret-id" {
+    operation = "update"
+    path      = "auth/approle/role/desk-web/custom-secret-id"
+    data = {
+      secret_id = { eval_type = "string", eval_source = "env", env_var = "OPENBAO_WEB_SECRET_ID" }
     }
   }
 }
