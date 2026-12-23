@@ -306,7 +306,7 @@ services:
       DESK_BACKUP_KEY: ${RESTIC_PASSWORD}
       DESK_BACKUP_USER: desk
       DESK_BACKUP_USER_PASSWORD: ${REST_SERVER_PASSWORD}
-    volumes: &runner-volumes
+    volumes:
       - ./stack/hr:/hr:ro
       - ./stack/outside/authority/ca.pem:/outside/ca.pem:ro
       - gitea-data:/live/gitea:ro
@@ -335,10 +335,18 @@ services:
     image: access-ops-lab/tests:${DESK_VERSION:-dev}
     build: { context: ., target: tests }
     restart: "no"
-    environment: *runner-environment
-    volumes: *runner-volumes
+    environment:
+      <<: *runner-environment
+      # The key of the pages too: a test proves how little it opens.
+      LAB_WEB_ROLE_ID: ${OPENBAO_WEB_ROLE_ID}
+      LAB_WEB_SECRET_ID: ${OPENBAO_WEB_SECRET_ID}
+    volumes:
+      - ./stack/hr:/hr:ro
+      - ./stack/outside/authority/ca.pem:/outside/ca.pem:ro
+      - gitea-data:/live/gitea:ro
     read_only: true
-    mem_limit: 512m
+    tmpfs: ["/work:uid=1000,gid=1000,mode=0700", "/tmp"]
+    mem_limit: 768m
     networks: [databases, services, backups, watch]
 
 volumes:

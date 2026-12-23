@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -94,6 +95,16 @@ class Restic:
         except subprocess.TimeoutExpired as error:
             raise Unavailable(f"{what}: no end after {LONGEST} s") from error
         if done.returncode:
-            said = " ".join(done.stderr.split())[:300]
-            raise KINDS.get(done.returncode, OutsideError)(f"{what} failed: {said}")
+            said = _last_words(done.stderr)
+            # An unknown snapshot has no exit code of its own.
+            kind = NotThere if "no matching ID" in said else KINDS.get(done.returncode)
+            raise (kind or OutsideError)(f"{what} failed: {said}")
         return done.stdout
+
+
+def _last_words(errors: str) -> str:
+    """With --json restic wraps its last error into an object."""
+    last = (errors.strip().splitlines() or [""])[-1]
+    with suppress(ValueError, KeyError, TypeError):  # plain text, as it is without --json
+        last = str(json.loads(last)["message"])
+    return " ".join(last.split())[:300]

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from accessops.connectors.http import Api
 from accessops.core.access import Account
-from accessops.ports import NewAccount, OutsideError, SecretStore
+from accessops.ports import AlreadyThere, NewAccount, OutsideError, SecretStore
 
 PAGE = 100
 
@@ -84,7 +84,10 @@ class Keycloak:
             "requiredActions": actions,
             "credentials": [_temporary(first_password)],
         }
-        answer = self._call(session, "POST", "/users", json=body)
+        try:
+            answer = self._call(session, "POST", "/users", json=body)
+        except AlreadyThere as error:
+            raise AlreadyThere(f"keycloak: an account like {who.login} exists") from error
         return str(answer.headers["Location"]).rsplit("/", 1)[1]
 
     def enable(self, external_id: str) -> None:

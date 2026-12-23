@@ -13,7 +13,7 @@ import psycopg
 from psycopg import sql
 
 from accessops.files import checksums
-from accessops.ports import NotThere, OutsideError, SecretStore, Unavailable
+from accessops.ports import NotThere, OutsideError, Refused, SecretStore, Unavailable
 
 LONGEST = 30 * 60  # seconds one dump or restore may take
 # The text of a row depends on these, and both sides of a comparison have to write it alike.
@@ -37,7 +37,10 @@ def connect(server: Server, password: str, database: str) -> psycopg.Connection[
             dbname=database, connect_timeout=5, options=SAME_TEXT,
         )  # fmt: skip
     except psycopg.OperationalError as error:
-        raise Unavailable(f"postgres: {database} at {server.host}: no connection") from error
+        where = f"postgres: {database} at {server.host}"
+        if "password authentication failed" in str(error):
+            raise Refused(f"{where}: the password of {server.user} is wrong") from error
+        raise Unavailable(f"{where}: no connection") from error
 
 
 def fingerprints(connection: psycopg.Connection[Any]) -> dict[str, str]:
@@ -182,8 +185,6 @@ class PostgresPassword:
     def works(self, value: str) -> bool:
         try:
             connect(self._server, value, self._database).close()
-        except Unavailable as error:
-            if "password authentication failed" in str(error.__cause__):
-                return False
-            raise
+        except Refused:
+            return False
         return True

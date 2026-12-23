@@ -68,7 +68,10 @@ class FakeScratch:
     def restore(self, dump: Path) -> dict[str, str]:
         if not dump.is_file():
             raise OutsideError(f"{dump.name} is not in the copy")
-        tables: dict[str, str] = json.loads(dump.read_text(encoding="utf-8"))
+        try:
+            tables: dict[str, str] = json.loads(dump.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise OutsideError(f"{dump.name} is damaged") from error
         return {name: rows for name, rows in tables.items() if name not in self.loses}
 
 

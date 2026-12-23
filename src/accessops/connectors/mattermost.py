@@ -130,11 +130,11 @@ class Mattermost:
         self._join_team(session, external_id)
 
     def set_role(self, external_id: str, role: str) -> None:
-        self._set_role(self._session(), external_id, role)
+        self._set_role(self._session_about(external_id), external_id, role)
 
     def set_first_password(self, external_id: str, password: str) -> None:
         path = f"/users/{external_id}/password"
-        self._session().call("PUT", path, json={"new_password": password})
+        self._session_about(external_id).call("PUT", path, json={"new_password": password})
 
     def disable(self, external_id: str) -> None:
         session = self._session()
@@ -145,6 +145,12 @@ class Mattermost:
 
     def _session(self) -> _Session:
         return _Session(self._api, self._secrets.read(self._kept_in).values["current"])
+
+    def _session_about(self, external_id: str) -> _Session:
+        """For somebody it does not know, Mattermost refuses a change with 400 or 403."""
+        session = self._session()
+        session.id_of(f"/users/{external_id}")
+        return session
 
     def _join_team(self, session: _Session, user_id: str) -> None:
         team_id = session.id_of(f"/teams/name/{self._team}")

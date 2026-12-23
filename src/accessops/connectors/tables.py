@@ -33,7 +33,8 @@ def _rows(name: str, text: str, columns: Sequence[str]) -> Iterator[tuple[int, d
                 raise BadTable(f"{name}, line {reader.line_num}: another number of columns")
             yield reader.line_num, {key: value.strip() for key, value in row.items()}
     except csv.Error as error:
-        raise BadTable(f"{name}, line {reader.line_num}: {error}") from error
+        # The reader has counted only the lines that it understood.
+        raise BadTable(f"{name}, line {reader.line_num + 1}: {error}") from error
 
 
 def _day(name: str, line: int, column: str, value: str) -> date:

@@ -31,6 +31,9 @@ class Api:
             follow_redirects=outside_our_network,
         )
 
+    def close(self) -> None:
+        self._client.close()
+
     def call(
         self, method: str, path: str, also: Collection[int] = (), **options: Any
     ) -> httpx.Response:

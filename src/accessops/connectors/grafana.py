@@ -88,17 +88,23 @@ class Grafana:
         self._admin("POST", external_id, "enable")
 
     def set_role(self, external_id: str, role: str) -> None:
+        self._need(external_id)
         # Somebody may have been made a server administrator by hand; no role includes that.
         self._admin("PUT", external_id, "permissions", json={"isGrafanaAdmin": False})
         path = f"/api/org/users/{external_id}"
         self._api.call("PATCH", path, json={"role": ORG_ROLES[role]}, auth=self._auth())
 
     def set_first_password(self, external_id: str, password: str) -> None:
+        self._need(external_id)
         self._admin("PUT", external_id, "password", json={"password": password})
 
     def disable(self, external_id: str) -> None:
         self._admin("POST", external_id, "disable")
         self._admin("POST", external_id, "logout")
+
+    def _need(self, external_id: str) -> None:
+        """Grafana answers 500 when it is told to change somebody it does not know."""
+        self._api.call("GET", f"/api/users/{external_id}", auth=self._auth())
 
     def _admin(self, method: str, external_id: str, what: str, **options: Any) -> None:
         path = f"/api/admin/users/{external_id}/{what}"
