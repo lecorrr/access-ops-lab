@@ -1,0 +1,11 @@
+name: Моніторинг
+what_for: Prometheus і Alertmanager, які стежать за серверами та сервісами
+kind: self-hosted
+url: http://localhost:8405
+owner: oksana.hrytsenko
+deputy: bohdan.shevchuk
+criticality: high
+data: internal
+connector: by-hand
+runbook: monitoring
+no_backup_because: Правила лежать у git, а виміри за два тижні можна втратити.

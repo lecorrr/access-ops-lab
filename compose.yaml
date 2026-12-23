@@ -1,0 +1,192 @@
+# The whole lab: the services an invented company works in, and the desk that looks after them.
+# Every published port listens on 127.0.0.1 only. Create .env first: scripts/make_env.py
+name: access-ops-lab
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: *logging
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: "70:70"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/make_env.py first}
+      DB_KEYCLOAK_PASSWORD: ${DB_KEYCLOAK_PASSWORD}
+      DB_GITEA_PASSWORD: ${DB_GITEA_PASSWORD}
+      DB_MATTERMOST_PASSWORD: ${DB_MATTERMOST_PASSWORD}
+      DB_GRAFANA_PASSWORD: ${DB_GRAFANA_PASSWORD}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/18/docker: mount the parent.
+      - postgres-data:/var/lib/postgresql
+      - ./stack/postgres/10-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    shm_size: 128mb
+    mem_limit: 768m
+    healthcheck:
+      # Over TCP: while the first start runs its scripts, the server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    <<: *service
+    image: keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    command: ["start"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${DB_KEYCLOAK_PASSWORD}
+      # People open localhost; the desk asks for tokens at http://keycloak:8080. The issuer
+      # named in a token is the same for both.
+      KC_HOSTNAME: http://localhost:8401
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: -Xms96m -Xmx448m
+    ports: ["127.0.0.1:8401:8080"]
+    mem_limit: 1100m
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          grep -q '"status": "UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gitea:
+    <<: *service
+    image: gitea/gitea:1.27.3-rootless@sha256:1c17ecaead42eb3b5391553d8708103a4beb0e86edf5b9ebc1eb269c318845f2
+    environment:
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: postgres:5432
+      GITEA__database__NAME: gitea
+      GITEA__database__USER: gitea
+      GITEA__database__PASSWD: ${DB_GITEA_PASSWORD}
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__security__SECRET_KEY: ${GITEA_SECRET_KEY}
+      GITEA__server__ROOT_URL: http://localhost:8402/
+      GITEA__server__OFFLINE_MODE: "true"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__service__REQUIRE_SIGNIN_VIEW: "true"
+      GITEA__metrics__ENABLED: "true"
+    ports: ["127.0.0.1:8402:3000"]
+    volumes:
+      - gitea-data:/var/lib/gitea
+      - gitea-config:/etc/gitea
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mattermost:
+    <<: *service
+    image: mattermost/mattermost-team-edition:12.2.1@sha256:a622768eb335d90f323f1be9358f62eaa642b0483daf25012bf9a9c1e0c7d956
+    environment:
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mattermost:${DB_MATTERMOST_PASSWORD}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: http://localhost:8403
+      MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
+      MM_SERVICESETTINGS_ENABLEBOTACCOUNTCREATION: "true"
+      MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"
+      MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
+      MM_PLUGINSETTINGS_ENABLE: "false"
+    ports: ["127.0.0.1:8403:8065"]
+    volumes:
+      - mattermost-config:/mattermost/config
+      - mattermost-data:/mattermost/data
+      - mattermost-logs:/mattermost/logs
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "/mattermost/bin/mmctl", "system", "status", "--local"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  grafana:
+    <<: *service
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    environment:
+      GF_DATABASE_TYPE: postgres
+      GF_DATABASE_HOST: postgres:5432
+      GF_DATABASE_NAME: grafana
+      GF_DATABASE_USER: grafana
+      GF_DATABASE_PASSWORD: ${DB_GRAFANA_PASSWORD}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SERVER_ROOT_URL: http://localhost:8404
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:8404:3000"]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./stack/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./stack/grafana/dashboards:/etc/grafana/dashboards:ro
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  openbao:
+    <<: *service
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
+    command: ["server"]
+    environment:
+      OPENBAO_SEAL_KEY: ${OPENBAO_SEAL_KEY}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      BAO_ADDR: http://127.0.0.1:8200
+    volumes:
+      - openbao-data:/openbao/file
+      - ./stack/openbao/openbao.hcl:/openbao/config/openbao.hcl:ro
+    mem_limit: 256m
+    healthcheck:
+      # Exit code 0 means unsealed.
+      test: ["CMD", "bao", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  gitea-data:
+  gitea-config:
+  mattermost-config:
+  mattermost-data:
+  mattermost-logs:
+  grafana-data:
+  openbao-data:

@@ -1,0 +1,9 @@
+# Дати закінчення звідси не беруться: сертифікат читаємо з самого сервера, домен питаємо в
+# реєстрі (RDAP). Тут лише те, за чим стежити і кому про це сказати.
+domains:
+  - { name: dzvin.example, owner: lesia.marchenko, deputy: roman.bondar }
+  - { name: dzvin-app.example, owner: lesia.marchenko, deputy: roman.bondar }
+
+certificates:
+  - { host: www.dzvin.example, port: 8443, owner: oksana.hrytsenko, deputy: bohdan.shevchuk }
+  - { host: api.dzvin.example, port: 8443, owner: oksana.hrytsenko, deputy: bohdan.shevchuk }

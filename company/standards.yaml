@@ -1,0 +1,41 @@
+# Доступ, який людина отримує без окремої заявки. Назви відділів і посад такі самі, як у
+# кадровій таблиці. Тимчасові ролі сюди не потрапляють: їх просять щоразу.
+everyone:
+  - keycloak:employee
+  - mattermost:member
+  - mail:user
+
+departments:
+  Розробка: [gitea:developer, grafana:viewer, errors:member]
+  Продукт: [design:viewer, grafana:viewer]
+  Продажі: [crm:manager]
+  Підтримка: [crm:manager, grafana:viewer]
+  Маркетинг: [design:viewer]
+  Фінанси: []
+  HR: []
+  ІТ та безпека: [grafana:viewer]
+  Керівництво: []
+
+positions:
+  CEO: []
+  CTO: [cloud:engineer]
+  DevOps Engineer: [grafana:editor, cloud:engineer, openbao:keeper]
+  Backend Developer: []
+  Frontend Developer: [design:viewer]
+  QA Engineer: []
+  Data Analyst: [grafana:editor]
+  Product Manager: []
+  Product Designer: [design:editor]
+  Security Engineer: [keycloak:auditor, openbao:keeper]
+  Head of IT: [keycloak:operator, registrar:keeper]
+  Infrastructure Engineer: [keycloak:operator, registrar:keeper]
+  Head of Sales: []
+  Sales Manager: []
+  Head of Support: []
+  Support Specialist: []
+  Marketing Manager: []
+  Content Manager: []
+  HR Manager: []
+  Recruiter: []
+  Accountant: []
+  Finance Manager: []

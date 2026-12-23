@@ -1,0 +1,18 @@
+name: Реєстратор доменів
+what_for: Домени компанії та їхні DNS-записи
+kind: saas
+url: https://registrar.dzvin.example
+owner: lesia.marchenko
+deputy: roman.bondar
+criticality: high
+data: internal
+connector: by-hand
+runbook: registrar
+roles:
+  - { id: keeper, name: хранитель, can: "знає спільний пароль, продовжує домени", approval: [owner, security] }
+how_to:
+  open: Окремих записів тут немає. Додайте людину до групи «Реєстратор» у менеджері паролів.
+  close: Приберіть людину з групи. Спільний пароль після цього треба змінити.
+  export: Список групи «Реєстратор» у менеджері паролів.
+plan: { price: "1100.00", currency: UAH, per: year }
+contract: { renews_on: 2027-09-30, renews_itself: false, paid_from: корпоративна картка ІТ }

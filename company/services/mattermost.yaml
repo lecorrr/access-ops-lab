@@ -1,0 +1,24 @@
+name: Mattermost
+what_for: Робоче листування та сповіщення служби доступів
+kind: self-hosted
+url: http://localhost:8403
+owner: lesia.marchenko
+deputy: nina.kozak
+criticality: normal
+data: internal
+connector: mattermost
+runbook: mattermost
+roles:
+  - { id: member, name: учасник, can: пише в каналах компанії }
+  - id: admin
+    name: адміністратор
+    can: змінює налаштування та бачить усіх користувачів
+    approval: [owner, security]
+    max_days: 14
+robots:
+  - { login: desk, what_for: "бот служби доступів" }
+  - { login: root-admin, what_for: "аварійний вхід; пароль у сейфі, після використання змінюється" }
+backup:
+  databases: [mattermost]
+  max_age_hours: 26
+  restore_within_minutes: 30

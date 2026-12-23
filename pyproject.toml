@@ -1,0 +1,140 @@
+[project]
+name = "access-ops-lab"
+version = "0.1.0"
+description = "Who has access to what, what it costs, when it runs out and whether the backup restores: the operations desk of a small product company"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "django>=6.1,<6.2",
+    "gunicorn>=25",
+    "httpx>=0.28",
+    "mozilla-django-oidc>=4.0",
+    "prometheus-client>=0.23",
+    "psycopg[binary]>=3.3",
+    "pydantic>=2.12",
+    "pyyaml>=6.0.3",
+    # Slim images have no time zone database, and every deadline here depends on one.
+    "tzdata>=2026.1",
+    "whitenoise>=6.11",
+]
+
+[dependency-groups]
+dev = [
+    "coverage[toml]>=7.11",
+    "cryptography>=46",
+    "django-stubs[compatible-mypy]>=6.0",
+    "hypothesis>=6.150",
+    "import-linter>=2.7",
+    "mypy>=1.19",
+    "pip-audit>=2.9",
+    "pytest>=9.0",
+    "pytest-django>=4.11",
+    "ruff>=0.14",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/accessops"]
+
+[project.scripts]
+accessops = "accessops.cli:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+extend-exclude = ["src/accessops/registers/migrations/*"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "B", "UP", "DJ", "SIM", "RUF", "C90", "PL", "PT", "RET", "BLE", "S",
+    "DTZ", "PTH", "T20", "PERF",
+]
+# Magic numbers and local imports are judged case by case. RUF001-003 flag Cyrillic letters
+# that look like Latin ones, which Ukrainian text is full of. RUF012: Django is configured
+# through mutable class attributes. DJ008: __str__ serves the Django admin, which is not used.
+ignore = ["PLR2004", "PLC0415", "RUF001", "RUF002", "RUF003", "RUF012", "DJ008"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 7
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311", "PLR0913"]
+"src/accessops/cli.py" = ["T20"]
+"stack/**" = ["T20", "INP001"]
+"scripts/**" = ["T20", "INP001"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["src", "tests"]
+mypy_path = "src"
+plugins = ["mypy_django_plugin.main", "pydantic.mypy"]
+exclude = ["/migrations/"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.django-stubs]
+django_settings_module = "tests.settings"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra",
+           "-m", "not stack"]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["stack: needs the running lab (make test-stack)"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["accessops"]
+omit = ["*/migrations/*"]
+concurrency = ["thread"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise AssertionError\\(\"unreachable"]
+
+[tool.importlinter]
+root_package = "accessops"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Each layer uses only the ones below it"
+type = "layers"
+layers = [
+    "accessops.cli",
+    "accessops.web | accessops.runner",
+    "accessops.wiring",
+    "accessops.settings",
+    "accessops.usecases",
+    "accessops.connectors | accessops.fakes | accessops.registers | accessops.company",
+    "accessops.ports",
+    "accessops.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "The rules have no input or output"
+type = "forbidden"
+source_modules = ["accessops.core"]
+forbidden_modules = ["django", "httpx", "psycopg", "yaml", "pydantic", "subprocess", "socket"]
+
+[[tool.importlinter.contracts]]
+name = "Use cases talk to the outside through ports"
+type = "forbidden"
+source_modules = ["accessops.usecases"]
+forbidden_modules = ["httpx", "psycopg", "subprocess", "socket"]
+allow_indirect_imports = true

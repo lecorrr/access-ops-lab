@@ -1,0 +1,20 @@
+# Компанія вигадана. Домен .example зарезервований саме для прикладів (RFC 2606).
+name: Дзвін
+domain: dzvin.example
+timezone: Europe/Kyiv
+working_hours:
+  days: [mon, tue, wed, thu, fri]
+  opens: "09:00"
+  closes: "18:00"
+  days_off: []
+
+# Усі витрати рахуємо в гривні. Курси облікові: їх раз на місяць ставить бухгалтерія.
+currency: UAH
+rates:
+  USD: "43.00"
+  EUR: "50.00"
+
+# Другий голос для прав адміністратора і той, кого будять уночі.
+security: roman.bondar
+security_deputy: taras.melnyk
+on_call: oksana.hrytsenko

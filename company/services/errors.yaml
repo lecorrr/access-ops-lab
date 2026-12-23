@@ -1,0 +1,18 @@
+name: Відстеження помилок
+what_for: Збої застосунку, які бачать користувачі
+kind: saas
+url: https://errors.dzvin.example
+owner: taras.melnyk
+deputy: olha.sydorenko
+criticality: normal
+data: internal
+connector: by-hand
+runbook: errors
+roles:
+  - { id: member, name: учасник, can: бачить помилки своїх проєктів }
+how_to:
+  open: Організація → Учасники → Запросити.
+  close: Організація → Учасники → Прибрати. Токени людини відкличте окремо.
+  export: Організація → Учасники → Завантажити CSV.
+plan: { price: "29.00", currency: USD, per: month }
+contract: { renews_on: 2027-02-10, renews_itself: true, paid_from: корпоративна картка ІТ }

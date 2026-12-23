@@ -1,0 +1,25 @@
+name: Gitea
+what_for: Код, рев'ю та збірки
+kind: self-hosted
+url: http://localhost:8402
+owner: taras.melnyk
+deputy: oksana.hrytsenko
+criticality: high
+data: internal
+connector: gitea
+runbook: gitea
+roles:
+  - { id: developer, name: розробник, can: працює з репозиторіями команди }
+  - id: admin
+    name: адміністратор
+    can: змінює налаштування сервера й чужі репозиторії
+    approval: [owner, security]
+    max_days: 14
+robots:
+  - { login: desk, what_for: "обліковий запис, яким служба доступів веде користувачів" }
+  - { login: root-admin, what_for: "аварійний вхід; пароль у сейфі, після використання змінюється" }
+backup:
+  databases: [gitea]
+  files: [gitea]
+  max_age_hours: 26
+  restore_within_minutes: 30

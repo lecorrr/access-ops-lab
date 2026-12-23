@@ -1,0 +1,14 @@
+name: Служба доступів
+what_for: "Ця система: реєстри, заявки, строки, копії та чергування"
+kind: self-hosted
+url: http://localhost:8400
+owner: lesia.marchenko
+deputy: artur.zinchenko
+criticality: high
+data: personal
+connector: by-hand
+runbook: desk
+backup:
+  databases: [accessops]
+  max_age_hours: 26
+  restore_within_minutes: 30

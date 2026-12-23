@@ -1,0 +1,11 @@
+name: Сервер копій
+what_for: Приймає резервні копії і не дозволяє їх видаляти
+kind: self-hosted
+url: http://localhost:8408
+owner: oksana.hrytsenko
+deputy: lesia.marchenko
+criticality: high
+data: personal
+connector: by-hand
+runbook: backups
+no_backup_because: Це і є копії. Друга копія в іншому місці записана як ризик в інструкції.

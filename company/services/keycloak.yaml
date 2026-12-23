@@ -1,0 +1,18 @@
+name: Keycloak
+what_for: Один вхід і група, від якої залежать права в цій службі
+kind: self-hosted
+url: http://localhost:8401/realms/dzvin/account
+owner: roman.bondar
+deputy: lesia.marchenko
+criticality: high
+data: personal
+connector: keycloak
+runbook: keycloak
+roles:
+  - { id: employee, name: працівник, can: входить і бачить власні доступи }
+  - { id: auditor, name: аудитор, can: читає всі реєстри й журнал, approval: [owner, security] }
+  - { id: operator, name: оператор служби доступів, can: веде заявки й реєстри, approval: [owner, security] }
+backup:
+  databases: [keycloak]
+  max_age_hours: 26
+  restore_within_minutes: 30

@@ -1,0 +1,19 @@
+name: Макети
+what_for: Дизайн інтерфейсів і прототипи
+kind: saas
+url: https://design.dzvin.example
+owner: kateryna.lysenko
+deputy: anna.verbytska
+criticality: normal
+data: internal
+connector: by-hand
+runbook: design
+roles:
+  - { id: viewer, name: глядач, can: дивиться й коментує, approval: [] }
+  - { id: editor, name: редактор, can: "малює; займає платне місце" }
+how_to:
+  open: Команда → Запросити за робочою адресою → обрати роль.
+  close: Команда → Учасники → Видалити. Файли залишаються команді.
+  export: Команда → Учасники → Експортувати CSV.
+plan: { price: "15.00", currency: USD, per: month, seats: 20 }
+contract: { renews_on: 2027-03-01, renews_itself: true, paid_from: корпоративна картка продукту }

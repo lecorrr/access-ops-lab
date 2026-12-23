@@ -1,0 +1,24 @@
+# Ціни в цьому файлі й у решті платних сервісів вигадані.
+name: Пошта й документи
+what_for: Робоча пошта, календар і спільні документи
+kind: saas
+url: https://mail.dzvin.example
+owner: lesia.marchenko
+deputy: nina.kozak
+criticality: high
+data: personal
+connector: by-hand
+runbook: mail
+roles:
+  - { id: user, name: користувач, can: "має скриньку, календар і диск" }
+  - id: admin
+    name: адміністратор
+    can: керує скриньками й бачить журнал входів
+    approval: [owner, security]
+    max_days: 30
+how_to:
+  open: Адмін-консоль → Користувачі → Додати. Логін такий самий, як у реєстрі.
+  close: Спершу передайте диск і скриньку керівникові, потім заблокуйте користувача.
+  export: Адмін-консоль → Користувачі → Завантажити список (CSV).
+plan: { price: "7.20", currency: USD, per: month, seats: 38 }
+contract: { renews_on: 2027-01-12, renews_itself: true, paid_from: корпоративна картка ІТ }

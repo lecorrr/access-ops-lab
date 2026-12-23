@@ -1,0 +1,23 @@
+name: Хмара
+what_for: Сервери продукту
+kind: saas
+url: https://cloud.dzvin.example
+owner: oksana.hrytsenko
+deputy: bohdan.shevchuk
+criticality: high
+data: personal
+connector: by-hand
+runbook: cloud
+roles:
+  - { id: engineer, name: інженер, can: керує серверами продукту }
+  - id: admin
+    name: адміністратор
+    can: змінює оплату, права й мережі
+    approval: [owner, security]
+    max_days: 7
+how_to:
+  open: IAM → Користувачі → Додати до групи «engineers». Другий фактор обов'язковий.
+  close: IAM → Користувачі → Вимкнути, видалити ключі доступу.
+  export: IAM → Користувачі → Звіт про облікові дані.
+plan: { price: "310.00", currency: USD, per: month }
+contract: { renews_on: 2027-01-31, renews_itself: true, paid_from: рахунок від постачальника }

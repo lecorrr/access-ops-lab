@@ -1,0 +1,19 @@
+name: OpenBao
+what_for: Сховище паролів і токенів сервісів
+kind: self-hosted
+url: http://localhost:8407
+owner: roman.bondar
+deputy: oksana.hrytsenko
+criticality: high
+data: internal
+connector: by-hand
+runbook: openbao
+roles:
+  - { id: keeper, name: хранитель, can: читає паролі сервісів, approval: [owner, security] }
+how_to:
+  open: Створіть користувача в auth/userpass з політикою keeper. Пароль людина ставить сама.
+  close: Видаліть користувача з auth/userpass і відкличте його токени.
+  export: bao list auth/userpass/users
+no_backup_because: >-
+  Паролі сервісів перевипускаються: як це зробити з нуля, описано в інструкції. Копія
+  сховища була б другим місцем, яке треба берегти так само.

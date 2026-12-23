@@ -1,0 +1,23 @@
+name: CRM
+what_for: Клієнти, угоди та звернення
+kind: saas
+url: https://crm.dzvin.example
+owner: oleh.honchar
+deputy: halyna.romaniuk
+criticality: high
+data: personal
+connector: by-hand
+runbook: crm
+roles:
+  - { id: manager, name: менеджер, can: веде своїх клієнтів }
+  - id: admin
+    name: адміністратор
+    can: змінює воронки й вивантажує базу
+    approval: [owner, security]
+    max_days: 7
+how_to:
+  open: Налаштування → Користувачі → Запросити, відділ «Продажі» або «Підтримка».
+  close: Передайте угоди іншому менеджерові, потім вимкніть користувача.
+  export: Налаштування → Користувачі → Експорт.
+plan: { price: "4800.00", currency: UAH, per: year, seats: 10 }
+contract: { renews_on: 2027-06-15, renews_itself: false, paid_from: рахунок від постачальника }
