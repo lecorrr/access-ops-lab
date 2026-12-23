@@ -37,6 +37,16 @@ def _read(path: Path) -> Any:
         raise CompanyError(f"{path}: {error}") from error
 
 
+FILES = {
+    "about": "company.yaml",
+    "policy": "policy.yaml",
+    "standards": "standards.yaml",
+    "credentials": "credentials.yaml",
+    "watched": "watched.yaml",
+    "controls": "controls.yaml",
+}
+
+
 def load(directory: Path) -> Company:
     services = []
     for path in sorted((directory / "services").glob("*.yaml")):
@@ -45,15 +55,7 @@ def load(directory: Path) -> Company:
             raise CompanyError(f"{path}: expected keys and values")
         # The file name is the id, so two services cannot claim the same one.
         services.append({**content, "id": path.stem})
-    parts = {
-        "about": "company.yaml",
-        "policy": "policy.yaml",
-        "standards": "standards.yaml",
-        "credentials": "credentials.yaml",
-        "watched": "watched.yaml",
-        "controls": "controls.yaml",
-    }
-    raw = {name: _read(directory / file) for name, file in parts.items()}
+    raw = {name: _read(directory / file) for name, file in FILES.items()}
     try:
         return Company.model_validate({**raw, "services": services})
     except ValidationError as error:
@@ -63,7 +65,12 @@ def load(directory: Path) -> Company:
 
 def _describe(problem: Any, services: list[dict[str, Any]]) -> str:
     place = [str(part) for part in problem["loc"]]
+    unknown = problem["type"] == "extra_forbidden"
+    message = "unknown key" if unknown else problem["msg"].removeprefix("Value error, ")
     if len(place) > 1 and place[0] == "services":
-        place[:2] = [f"services/{services[int(place[1])]['id']}"]
-    message = problem["msg"].removeprefix("Value error, ")
-    return f"{'.'.join(place)}: {message}" if place else message
+        file, inside = f"services/{services[int(place[1])]['id']}.yaml", place[2:]
+    elif place:
+        file, inside = FILES.get(place[0], place[0]), place[1:]
+    else:
+        return message
+    return ": ".join(part for part in (file, ".".join(inside), message) if part)

@@ -36,7 +36,7 @@ def test_a_namesake_gets_the_next_login_even_after_the_first_one_left(world: Wor
 def test_a_move_to_another_team_is_recorded_with_both_values(world: World) -> None:
     world.change_hr("E5", department="Продажі", position="Менеджер")
     assert world.sync().changed == [DEVELOPER]
-    entry = people.Person.objects.get(login=DEVELOPER)
+    entry = Person.objects.get(login=DEVELOPER)
     assert (entry.department, entry.position) == ("Продажі", "Менеджер")
     assert world.journal("person.changed") == [DEVELOPER]
 
