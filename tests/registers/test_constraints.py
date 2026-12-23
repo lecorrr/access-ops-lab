@@ -33,7 +33,7 @@ from accessops.registers.models import (
     StandardException,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.usefixtures("empty")
 
 NOW = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
 LATER = NOW + timedelta(hours=1)

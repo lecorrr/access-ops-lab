@@ -3,11 +3,13 @@ tests move."""
 
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from django.db import connections
+from django.apps import apps
+from django.db import connection, connections
 from django.db.backends.utils import CursorWrapper
 
 from accessops.company import Company, load, load_runbooks
@@ -88,8 +90,6 @@ class World:
         }
         self.dumper.files = {"code": {"repos/app.git/HEAD": "ref: refs/heads/main"}}
         self.scratch = FakeScratch()
-        (folder / "vault").mkdir()
-        (folder / "work").mkdir()
         self.vault = FakeVault(folder / "vault", self.clock)
         self.chat = FakeChat()
         self.outside = Outside(
@@ -107,6 +107,20 @@ class World:
             chat=self.chat,
             working_folder=folder / "work",
         )
+        self._make_folders()
+
+    def _make_folders(self) -> None:
+        self.vault.folder.mkdir()
+        self.outside.working_folder.mkdir()
+
+    def copy_to(self, folder: Path) -> World:
+        """The same company again, with its own fakes, its own clock and its own files."""
+        shared = {id(one): one for one in (self.company, self.runbooks)}
+        other = deepcopy(self, shared)
+        other.vault.folder = folder / "vault"
+        other.outside = replace(other.outside, working_folder=folder / "work")
+        other._make_folders()
+        return other
 
     def clock(self) -> datetime:
         return self.now
@@ -164,6 +178,13 @@ class World:
     @staticmethod
     def last_run(control: str) -> ControlRun:
         return ControlRun.objects.filter(control=control).order_by("-id")[0]
+
+
+def forget_everything() -> None:
+    """Empty the desk's tables. Inside a test's transaction this ends with the test."""
+    tables = [model._meta.db_table for model in apps.get_app_config("registers").get_models()]
+    with connection.cursor() as cursor:
+        cursor.execute(f"TRUNCATE {', '.join(tables)} CASCADE")
 
 
 @contextmanager

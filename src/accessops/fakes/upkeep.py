@@ -74,14 +74,14 @@ class FakeScratch:
 
 class FakeVault:
     def __init__(self, folder: Path, clock: Callable[[], datetime]) -> None:
-        self._folder = folder
+        self.folder = folder
         self._clock = clock
         self._snapshots: dict[str, list[Snapshot]] = {}
         self.is_damaged = False
 
     def store(self, folder: Path, service: str) -> Snapshot:
         snapshot_id = f"{service}-{sum(map(len, self._snapshots.values())) + 1}"
-        shutil.copytree(folder, self._folder / snapshot_id)
+        shutil.copytree(folder, self.folder / snapshot_id)
         size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
         snapshot = Snapshot(snapshot_id, self._clock(), size)
         self._snapshots.setdefault(service, []).append(snapshot)
@@ -91,7 +91,7 @@ class FakeVault:
         return list(self._snapshots.get(service, []))
 
     def restore(self, snapshot_id: str, target: Path) -> Path:
-        source = self._folder / snapshot_id
+        source = self.folder / snapshot_id
         if not source.is_dir():
             raise NotThere(f"no snapshot {snapshot_id}")
         shutil.copytree(source, target / "restored")

@@ -11,13 +11,14 @@ from accessops.registers.models import Approval, ControlRun, Envelope, Grant, No
 from accessops.usecases import envelopes, notices, requests
 from accessops.usecases.base import DeskError, tell
 from accessops.usecases.requests import Ask
-from tests.world import DEPUTY, DEVELOPER, OWNER, SECURITY, World
+from tests.world import DEPUTY, DEVELOPER, OWNER, SECURITY, World, forget_everything
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
 def committed(tmp_path: Path) -> World:
+    forget_everything()
     world = World(tmp_path)
     world.settle()
     return world
@@ -121,6 +122,7 @@ def test_two_senders_send_every_message_once(committed: World) -> None:
 
 
 def test_a_person_joins_once_when_two_syncs_overlap(tmp_path: Path) -> None:
+    forget_everything()
     world = World(tmp_path)
 
     def sync() -> object:
