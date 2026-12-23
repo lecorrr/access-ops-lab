@@ -31,7 +31,7 @@ class _Snapshot(BaseModel):
 
 class Restic:
     def __init__(
-        self, repository: str, password: str, user: str, user_password: str, cache: Path
+        self, repository: str, password: str, user: str, user_password: str, working_folder: Path
     ) -> None:
         self._environment = {
             "PATH": os.environ.get("PATH", ""),
@@ -39,7 +39,9 @@ class Restic:
             "RESTIC_PASSWORD": password,
             "RESTIC_REST_USERNAME": user,
             "RESTIC_REST_PASSWORD": user_password,
-            "RESTIC_CACHE_DIR": str(cache),
+            "RESTIC_CACHE_DIR": str(working_folder / "restic-cache"),
+            # Packs are put together here, and nothing else on our disk is writable.
+            "TMPDIR": str(working_folder),
         }
 
     def store(self, folder: Path, service: str) -> Snapshot:

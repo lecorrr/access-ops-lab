@@ -215,6 +215,31 @@ def test_messages_go_out_in_order_and_once(settled: World) -> None:
     assert notices.deliver(settled.chat, settled.now).sent == 0
 
 
+def test_everything_that_waits_for_one_reader_goes_out_in_one_post(settled: World) -> None:
+    from accessops.usecases.base import tell
+
+    for to, text in (
+        (OWNER, "a"),
+        ("#it-desk", "**звіт**\n- 1\n- 2"),
+        (OWNER, "b"),
+        ("#it-desk", "c"),
+    ):
+        tell(to, text, settled.now)
+    assert notices.deliver(settled.chat, settled.now).sent == 4
+    assert settled.chat.sent == [(OWNER, "a\nb"), ("#it-desk", "**звіт**\n- 1\n- 2\n\nc")]
+    assert not Notice.objects.filter(sent_at__isnull=True).exists()
+
+
+def test_a_post_has_a_limit_and_the_rest_follows_in_the_next_one(settled: World) -> None:
+    from accessops.usecases.base import tell
+
+    for number in range(5):
+        tell(OWNER, str(number), settled.now)
+    assert notices.deliver(settled.chat, settled.now, limit=2).sent == 4
+    assert notices.deliver(settled.chat, settled.now, limit=2).sent == 1
+    assert [text for _, text in settled.chat.sent] == ["0\n1", "2\n3", "4"]
+
+
 def test_a_message_waits_for_the_chat_and_for_a_newcomers_account(settled: World) -> None:
     from accessops.usecases.base import tell
 

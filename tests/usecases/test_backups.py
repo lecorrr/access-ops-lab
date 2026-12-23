@@ -50,7 +50,7 @@ def test_a_changed_file_fails_the_drill(settled: World) -> None:
 
 def test_a_drill_without_a_copy_fails_with_a_reason(settled: World) -> None:
     done = drill(settled)
-    assert (done.outcome, done.detail) == ("failed", "NotThere: жодної копії")
+    assert (done.outcome, done.detail) == ("failed", "жодної копії")
 
 
 def test_an_empty_copy_proves_nothing(settled: World) -> None:
@@ -63,7 +63,7 @@ def test_a_copy_without_its_list_fails_the_drill(settled: World) -> None:
     back_up(settled)
     vault = settled.outside.working_folder.parent / "vault"
     (vault / "code-1" / "manifest.json").write_text("{cut off")
-    assert drill(settled).detail.startswith("JSONDecodeError")
+    assert drill(settled).detail.startswith("у копії не те, що туди клали")
 
 
 def test_the_manifest_says_what_is_inside(settled: World) -> None:

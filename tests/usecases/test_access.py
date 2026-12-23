@@ -97,6 +97,22 @@ def test_a_leavers_account_closes_with_its_sessions_and_tokens(settled: World) -
     assert KnownAccount.objects.get(service="code", login=DEVELOPER).active is False
 
 
+def test_the_channel_hears_about_a_service_once_and_not_about_every_account(
+    settled: World,
+) -> None:
+    for number in range(8, 20):
+        settled.hr.people[f"E{number}"] = hr_row(
+            number, f"Нова{chr(1072 + number)} Людина", "Розробка", "Розробник"
+        )
+    settled.change_hr("E5", last_day=date(2026, 12, 22))
+    settled.sync()
+    settled.bring_up_to_date()
+    settled.reconcile("code")
+    (text,) = (text for text in settled.told("#it-desk") if text.startswith("«Код»"))
+    assert text.startswith(f"«Код»: закрито 1 ({DEVELOPER}), створено 12 (")
+    assert text.endswith(" і ще 2).")
+
+
 def leave_and_come_back(world: World) -> None:
     """The developer's last day passes, and then the HR table says it was a mistake."""
     world.change_hr("E5", last_day=date(2026, 12, 23))

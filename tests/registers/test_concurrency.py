@@ -111,14 +111,16 @@ def test_two_runners_share_the_work_and_repeat_nothing(committed: World) -> None
 
 
 def test_two_senders_send_every_message_once(committed: World) -> None:
-    for number in range(30):
-        tell(OWNER, f"{number}", committed.now)
+    # Several readers, each with several messages, so that the senders have something to share.
+    for number in range(60):
+        tell(f"reader.{number % 12}", f"{number}", committed.now)
 
     def send() -> notices.Delivery:
         return notices.deliver(committed.chat, committed.now)
 
     at_once(send, send, send)
-    assert sorted(int(text) for _, text in committed.chat.sent) == list(range(30))
+    lines = [int(line) for _, text in committed.chat.sent for line in text.splitlines()]
+    assert sorted(lines) == list(range(60))
 
 
 def test_a_person_joins_once_when_two_syncs_overlap(tmp_path: Path) -> None:

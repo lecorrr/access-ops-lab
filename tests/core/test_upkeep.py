@@ -19,6 +19,19 @@ DAY = timedelta(days=1)
 LADDER = Ladder((30, 14, 7, 3, 1, 0), deputy_from=7, everyone_from=1)
 
 
+@pytest.mark.parametrize(
+    ("amount", "text"),
+    [
+        ("0.00", "0,00"),
+        ("999.5", "999,50"),
+        ("43333.47", "43 333,47"),
+        ("-1234567.1", "-1 234 567,10"),
+    ],
+)
+def test_money_is_written_as_people_here_write_it(amount: str, text: str) -> None:
+    assert str(uah(amount)) == f"{text} UAH".replace(" ", "\u00a0")
+
+
 def uah(amount: str) -> Money:
     return Money(Decimal(amount), "UAH")
 

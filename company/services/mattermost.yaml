@@ -17,6 +17,7 @@ roles:
     max_days: 14
 robots:
   - { login: desk, what_for: "бот служби доступів" }
+  - { login: system-bot, what_for: "власний бот Mattermost, з'являється сам" }
   - { login: root-admin, what_for: "аварійний вхід; пароль у сейфі, після використання змінюється" }
 backup:
   databases: [mattermost]

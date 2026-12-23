@@ -345,7 +345,8 @@ services:
       - ./stack/outside/authority/ca.pem:/outside/ca.pem:ro
       - gitea-data:/live/gitea:ro
     read_only: true
-    tmpfs: ["/work:uid=1000,gid=1000,mode=0700", "/tmp"]
+    # No /tmp, as in the runner: whatever needs one has to be told about /work.
+    tmpfs: ["/work:uid=1000,gid=1000,mode=0700"]
     mem_limit: 768m
     networks: [databases, services, backups, watch]
 

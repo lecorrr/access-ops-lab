@@ -18,6 +18,11 @@ class Money:
         if len(self.currency) != 3 or not self.currency.isalpha() or not self.currency.isupper():
             raise ValueError(f"'{self.currency}' is not a currency code")
 
+    def __str__(self) -> str:
+        """As people here write it: 43 333,47 UAH, with spaces that do not break the line."""
+        digits = f"{self.amount:,.2f}".replace(",", "\u00a0").replace(".", ",")
+        return f"{digits}\u00a0{self.currency}"
+
     def __add__(self, other: Money) -> Money:
         if other.currency != self.currency:
             raise ValueError(f"cannot add {other.currency} to {self.currency}")

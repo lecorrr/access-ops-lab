@@ -34,6 +34,12 @@ ACCOUNT_FINDINGS = {
 }
 # Closing comes first, and what gives more rights comes last.
 ORDER = [StepKind.DISABLE, StepKind.SET_ROLE, StepKind.ENABLE, StepKind.CREATE]
+SAID = {
+    StepKind.DISABLE: "закрито",
+    StepKind.SET_ROLE: "змінено роль",
+    StepKind.ENABLE: "знову відкрито",
+    StepKind.CREATE: "створено",
+}
 
 
 @dataclass(slots=True)
@@ -72,12 +78,17 @@ def reconcile(
             company, service, comparison.steps, accounts, confirmed, now
         )
         people = people_by_login(step.login for step in steps)
+        settled = []
         for step in sorted(steps, key=lambda step: ORDER.index(step.kind)):
             person = people[step.login]
             problem = _perform(company, service, connector, envelopes, person, step, now)
             _log_step(actor, company, service, person, step, problem, now)
             line = f"{step.kind.value} {step.login}"
             (outcome.failed if problem else outcome.done).append(line)
+            if not problem:
+                settled.append(step)
+        if settled:
+            tell(DESK_CHANNEL, f"«{service.name}»: {_in_words(settled)}.", now)
         if steps:
             # What the pages show is what the service answers now, not what we meant to do.
             remember(service, connector.accounts(), comparison.owners, now)
@@ -280,9 +291,18 @@ def _log_step(
     if problem or person.has_left(now):
         return
     if step.kind in {StepKind.CREATE, StepKind.ENABLE}:
-        what = "Створено" if step.kind is StepKind.CREATE else "Знову відкрито"
-        tell(DESK_CHANNEL, f"{what} запис {person.login} у «{service.name}».", now)
         announce(company, service, person, now)
+
+
+def _in_words(steps: Sequence[Step]) -> str:
+    """`закрито 1 (c), створено 2 (a, b)`; of a long list only the first names."""
+    parts = []
+    for kind in ORDER:
+        logins = [step.login for step in steps if step.kind is kind]
+        if logins:
+            more = f" і ще {len(logins) - 10}" if len(logins) > 10 else ""
+            parts.append(f"{SAID[kind]} {len(logins)} ({', '.join(logins[:10])}{more})")
+    return ", ".join(parts)
 
 
 def reset_password(

@@ -151,8 +151,10 @@ def drill(
             newest = max(snapshots, key=lambda snapshot: snapshot.taken_at)
             row.snapshot, row.taken_at = newest.snapshot_id, newest.taken_at
             compared, found = _restore_and_compare(newest, outside)
-        except (OutsideError, OSError, ValueError, KeyError) as error:
-            row.detail = f"{type(error).__name__}: {error}"
+        except OutsideError as error:
+            row.detail = str(error)
+        except (OSError, ValueError, KeyError) as error:
+            row.detail = f"у копії не те, що туди клали: {type(error).__name__}: {error}"
         else:
             if found:
                 row.detail = f"не збіглося: {len(found)}"

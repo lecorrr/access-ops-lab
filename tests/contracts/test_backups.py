@@ -41,7 +41,7 @@ def repository(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Call
 
     It has a fixed name, because nobody can delete on that server and every new one would stay.
     """
-    cache = tmp_path_factory.mktemp("restic-cache")
+    working_folder = tmp_path_factory.mktemp("restic")
 
     def opened(**changes: str) -> Restic:
         settings = {
@@ -50,7 +50,7 @@ def repository(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Call
             "user": lab("DESK_BACKUP_USER"),
             "user_password": lab("DESK_BACKUP_USER_PASSWORD"),
         }
-        return Restic(**(settings | changes), cache=cache)
+        return Restic(**(settings | changes), working_folder=working_folder)
 
     opened().prepare()
     return opened

@@ -19,41 +19,50 @@ class Delivery:
 
 
 def deliver(chat: Chat, now: datetime, limit: int = 100) -> Delivery:
-    """Send what is due. A message can arrive twice after a crash, and never gets lost silently."""
+    """Send what is due, everything that waits for one reader in one post.
+
+    A message can arrive twice after a crash, and never gets lost silently.
+    """
     sent = failed = 0
     for _ in range(limit):
-        notice = _claim(now)
-        if notice is None:
+        waiting = _claim(now, limit)
+        if not waiting:
             break
+        rows = Notice.objects.filter(pk__in=[notice.pk for notice in waiting])
         try:
-            chat.send(notice.to, notice.text)
+            chat.send(waiting[0].to, _one_post([notice.text for notice in waiting]))
         except OutsideError as error:
-            notice.problem = str(error)
-            notice.save(update_fields=["problem"])
-            failed += 1
+            rows.update(problem=str(error))
+            failed += len(waiting)
         else:
-            notice.sent_at = now
-            notice.problem = ""
-            notice.save(update_fields=["sent_at", "problem"])
-            sent += 1
+            rows.update(sent_at=now, problem="")
+            sent += len(waiting)
     return Delivery(sent, failed)
 
 
 @transaction.atomic
-def _claim(now: datetime) -> Notice | None:
-    """Take one message and put its next try later, so that the network call holds no lock."""
-    notice = (
+def _claim(now: datetime, limit: int) -> list[Notice]:
+    """Take the messages of one reader and put their next try later, so that the network call
+    holds no lock."""
+    due = (
         Notice.objects.select_for_update(skip_locked=True)
         .filter(sent_at__isnull=True, next_try_at__lte=now, attempts__lt=len(WAITS))
         .order_by("created_at", "id")
-        .first()
     )
-    if notice is None:
-        return None
-    notice.next_try_at = now + WAITS[notice.attempts]
-    notice.attempts += 1
-    notice.save(update_fields=["next_try_at", "attempts"])
-    return notice
+    first = due.first()
+    if first is None:
+        return []
+    waiting = list(due.filter(to=first.to)[:limit])
+    for notice in waiting:
+        notice.next_try_at = now + WAITS[notice.attempts]
+        notice.attempts += 1
+    Notice.objects.bulk_update(waiting, ["next_try_at", "attempts"])
+    return waiting
+
+
+def _one_post(texts: list[str]) -> str:
+    # A list has to be closed by an empty line, or the next message becomes a part of it.
+    return ("\n\n" if any("\n" in text for text in texts) else "\n").join(texts)
 
 
 def undelivered() -> int:

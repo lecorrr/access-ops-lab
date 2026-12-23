@@ -84,7 +84,7 @@ def restic() -> Restic:
         required("DESK_BACKUP_KEY"),
         required("DESK_BACKUP_USER"),
         required("DESK_BACKUP_USER_PASSWORD"),
-        cache=folder("DESK_WORK_DIR") / "restic-cache",
+        working_folder=folder("DESK_WORK_DIR"),
     )
 
 
