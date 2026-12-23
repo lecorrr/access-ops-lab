@@ -1,0 +1,13 @@
+name: Тест
+domain: test.example
+timezone: Europe/Kyiv
+working_hours:
+  days: [mon, tue, wed, thu, fri]
+  opens: "09:00"
+  closes: "18:00"
+currency: UAH
+rates: { USD: "40.00" }
+sign_in: login
+security: serhii.bezpechnyi
+security_deputy: tamara.bezpechna
+on_call: dmytro.zastupnyi

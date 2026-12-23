@@ -15,6 +15,7 @@ from accessops.company.models import (
     Service,
     ServiceRole,
 )
+from accessops.company.runbooks import Runbook, load_runbooks
 
 __all__ = [
     "BY_HAND",
@@ -25,7 +26,9 @@ __all__ = [
     "Credential",
     "Domain",
     "Policy",
+    "Runbook",
     "Service",
     "ServiceRole",
     "load",
+    "load_runbooks",
 ]

@@ -1,0 +1,15 @@
+access:
+  open_days_before_start: 1
+  last_day_closes_at: "18:00"
+  closures_per_run: { always_allowed: 2, share: 0.2 }
+  leavers_per_sync: { always_allowed: 1, share: 0.1 }
+answer_requests_within_hours: 8
+first_password_lives_hours: 24
+idle_after_days: 45
+review_within_days: 10
+accept_findings_for_days: 90
+backup_may_shrink: 0.5
+runbook_reread_after_days: 180
+user_lists_checked_within_days: 35
+reminders: { days: [30, 14, 7, 3, 1, 0], deputy_from: 7, everyone_from: 1 }
+answer_alerts_within_minutes: { critical: 15, warning: 240, info: 540 }

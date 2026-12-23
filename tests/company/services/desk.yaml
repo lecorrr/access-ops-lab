@@ -1,0 +1,11 @@
+name: Служба доступів
+what_for: Ця система
+kind: self-hosted
+url: http://localhost:4
+owner: iryna.operator
+deputy: dmytro.zastupnyi
+criticality: high
+data: personal
+connector: by-hand
+runbook: general
+backup: { databases: [desk], max_age_hours: 26, restore_within_minutes: 30 }

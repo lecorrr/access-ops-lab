@@ -1,0 +1,4 @@
+domains:
+  - { name: test.example, owner: iryna.operator, deputy: dmytro.zastupnyi }
+certificates:
+  - { host: www.test.example, owner: iryna.operator, deputy: dmytro.zastupnyi }

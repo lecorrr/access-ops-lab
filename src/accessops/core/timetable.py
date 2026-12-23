@@ -8,7 +8,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from accessops.core.worktime import WorkWeek
 
@@ -18,6 +18,7 @@ _EVERY = re.compile(r"every (\d{1,4}) min")
 _AT = re.compile(r"(daily|workdays|quarter|mon|tue|wed|thu|fri|sat|sun|day (\d{1,2})) (\d\d:\d\d)")
 
 
+@runtime_checkable
 class Timetable(Protocol):
     @property
     def text(self) -> str: ...  # as the register says it

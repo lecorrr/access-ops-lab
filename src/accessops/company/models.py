@@ -14,7 +14,6 @@ from pydantic import (
     ConfigDict,
     Field,
     PositiveInt,
-    SkipValidation,
     StringConstraints,
     model_validator,
 )
@@ -62,8 +61,7 @@ def _timetable(value: object) -> object:
     return timetable.parse(str(value))
 
 
-# Any object with the right methods will do for the type checker; pydantic has nothing to check.
-When = Annotated[timetable.Timetable, BeforeValidator(_timetable), SkipValidation]
+When = Annotated[timetable.Timetable, BeforeValidator(_timetable)]
 
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -271,6 +269,11 @@ class Reminders(Strict):
     def ladder(self) -> Ladder:
         return Ladder(self.days, self.deputy_from, self.everyone_from)
 
+    @property
+    def soon(self) -> timedelta:
+        """Close enough to be on today's list."""
+        return timedelta(days=self.deputy_from)
+
     @model_validator(mode="after")
     def makes_sense(self) -> Self:
         assert self.ladder  # noqa: S101 - building it runs its own checks
@@ -286,6 +289,7 @@ class Policy(Strict):
     accept_findings_for_days: PositiveInt
     backup_may_shrink: Annotated[float, Field(gt=0, lt=1)]
     runbook_reread_after_days: PositiveInt
+    user_lists_checked_within_days: PositiveInt
     reminders: Reminders
     answer_alerts_within_minutes: Mapping[Severity, PositiveInt]
 
@@ -317,6 +321,7 @@ class About(Strict):
     working_hours: Hours
     currency: Currency
     rates: Mapping[Currency, Amount]
+    sign_in: Slug  # the service whose roles `operator` and `auditor` give rights in the desk
     security: Login
     security_deputy: Login
     on_call: Login
@@ -395,10 +400,21 @@ class Company(Strict):
     def references_lead_somewhere(self) -> Self:
         _distinct([one.id for one in self.credentials], "credential")
         _distinct([one.id for one in self.controls], "control")
-        problems = [*self._bad_standards(), *self._bad_credentials(), *self._stuck_requests()]
+        problems = [
+            *self._bad_sign_in(),
+            *self._bad_standards(),
+            *self._bad_credentials(),
+            *self._stuck_requests(),
+        ]
         if problems:
             raise ValueError("; ".join(problems))
         return self
+
+    def _bad_sign_in(self) -> list[str]:
+        name = self.about.sign_in
+        roles = set(self.service(name).ranked) if name in self._by_id else set()
+        missing = sorted({"operator", "auditor"} - roles)
+        return [f"sign_in: {name} has no role {', '.join(missing)}"] if missing else []
 
     def _bad_standards(self) -> list[str]:
         rules = self.standards.rules

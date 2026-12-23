@@ -25,6 +25,8 @@ class Person(models.Model):
     last_day = models.DateField(null=True, blank=True)
     # The moment access ends. Kept beside the last day, because a dismissal can end it at once.
     closes_at = models.DateTimeField(null=True, blank=True)
+    # An operator ended the access at once. The HR table, which hears of it later, cannot undo it.
+    closed_urgently = models.BooleanField(default=False)
 
     class Meta:
         db_table = "people"
@@ -39,6 +41,10 @@ class Person(models.Model):
                 "people_closing_moment_with_last_day",
                 Q(last_day__isnull=True),
                 Q(closes_at__isnull=True),
+            ),
+            models.CheckConstraint(
+                name="people_urgent_closing_has_a_moment",
+                condition=Q(closed_urgently=False) | Q(closes_at__isnull=False),
             ),
         ]
 

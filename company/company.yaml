@@ -14,6 +14,9 @@ rates:
   USD: "43.00"
   EUR: "50.00"
 
+# Сервіс входу: його ролі operator і auditor дають права у службі доступів.
+sign_in: keycloak
+
 # Другий голос для прав адміністратора і той, кого будять уночі.
 security: roman.bondar
 security_deputy: taras.melnyk

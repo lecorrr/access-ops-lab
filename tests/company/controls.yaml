@@ -1,0 +1,12 @@
+- { id: people, name: people, why: бо домовилися, when: every 60 min, late_after_minutes: 60 }
+- { id: access, name: access, why: бо домовилися, when: every 30 min, late_after_minutes: 60 }
+- { id: renewals, name: renewals, why: бо домовилися, when: workdays 09:05, late_after_minutes: 120 }
+- { id: credentials, name: credentials, why: бо домовилися, when: daily 08:40, late_after_minutes: 120 }
+- { id: rotation, name: rotation, why: бо домовилися, when: mon 10:00, late_after_minutes: 240 }
+- { id: backup, name: backup, why: бо домовилися, when: daily 02:00, late_after_minutes: 120 }
+- { id: backup-check, name: backup-check, why: бо домовилися, when: daily 08:30, late_after_minutes: 120 }
+- { id: restore-drill, name: restore-drill, why: бо домовилися, when: wed 11:00, late_after_minutes: 240 }
+- { id: seats, name: seats, why: бо домовилися, when: day 1 10:00, late_after_minutes: 1440 }
+- { id: review, name: review, why: бо домовилися, when: quarter 10:00, late_after_minutes: 1440 }
+- { id: registers, name: registers, why: бо домовилися, when: workdays 08:45, late_after_minutes: 240 }
+- { id: handover, name: handover, why: бо домовилися, when: workdays 17:45, late_after_minutes: 60 }

@@ -14,6 +14,8 @@ review_within_days: 10
 accept_findings_for_days: 90
 backup_may_shrink: 0.5
 runbook_reread_after_days: 180
+# Де немає API, правду про облікові записи знає лише список, вивантажений із сервісу.
+user_lists_checked_within_days: 35
 
 reminders:
   days: [30, 14, 7, 3, 1, 0]

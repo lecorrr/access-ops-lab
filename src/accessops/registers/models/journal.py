@@ -5,6 +5,7 @@ from accessops.registers.models.rules import filled, in_order, known, together
 
 
 class ControlRunOutcome(models.TextChoices):
+    ASKED = "asked", "чекає на виконавця"
     RUNNING = "running", "триває"
     PASSED = "passed", "усе гаразд"
     ATTENTION = "attention", "потрібна людина"
@@ -17,13 +18,14 @@ class ControlRun(models.Model):
     Outcome = ControlRunOutcome
 
     control = models.TextField()
-    slot = models.DateTimeField(null=True, blank=True)  # null: started by a person
-    started_at = models.DateTimeField()
+    slot = models.DateTimeField(null=True, blank=True)  # null: somebody asked for it
+    started_at = models.DateTimeField()  # for a run that waits, when it was asked for
     finished_at = models.DateTimeField(null=True, blank=True)
     outcome = models.TextField(choices=Outcome.choices, default=Outcome.RUNNING)
     summary = models.TextField(blank=True)
     evidence = models.JSONField(default=dict)
     started_by = models.TextField()
+    attempts = models.PositiveIntegerField(default=1)
 
     class Meta:
         db_table = "control_runs"
@@ -33,13 +35,18 @@ class ControlRun(models.Model):
             in_order("control_runs_finished_after_start", "started_at", "finished_at"),
             together(
                 "control_runs_finished_with_a_time",
-                Q(outcome="running"),
+                Q(outcome__in=["asked", "running"]),
                 Q(finished_at__isnull=True),
             ),
             models.UniqueConstraint(
                 name="control_runs_one_per_slot",
                 fields=["control", "slot"],
                 condition=Q(slot__isnull=False),
+            ),
+            models.UniqueConstraint(
+                name="control_runs_one_waiting",
+                fields=["control"],
+                condition=Q(outcome="asked"),
             ),
         ]
         indexes = [models.Index(name="control_runs_by_control", fields=["control", "-started_at"])]

@@ -17,8 +17,18 @@ def kyiv(text: str) -> datetime:
     return datetime.fromisoformat(text).replace(tzinfo=KYIV)
 
 
+def test_working_days_skip_weekends_and_days_off() -> None:
+    # Thursday, then Friday the 1st is a day off, then a weekend.
+    assert WEEK.end_of_day(kyiv("2026-12-31T10:00"), 1) == kyiv("2027-01-04T18:00")
+    assert WEEK.end_of_day(kyiv("2026-12-21T23:30"), 4) == kyiv("2026-12-25T18:00")
+    with pytest.raises(ValueError, match="at least one working day"):
+        WEEK.end_of_day(kyiv("2026-12-21T10:00"), 0)
+
+
 MOMENTS = st.datetimes(
-    min_value=datetime(2026, 1, 1), max_value=datetime(2028, 12, 31), timezones=st.just(UTC)
+    datetime(2026, 1, 1),  # noqa: DTZ001 - Hypothesis takes naive bounds and adds the zone
+    datetime(2028, 12, 31),  # noqa: DTZ001
+    timezones=st.just(UTC),
 )
 WORKING = st.integers(0, 5000).map(lambda minutes: timedelta(minutes=minutes))
 

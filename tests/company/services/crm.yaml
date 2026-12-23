@@ -1,0 +1,16 @@
+name: CRM
+what_for: Клієнти
+kind: saas
+url: https://crm.test.example
+owner: olena.vlasna
+deputy: iryna.operator
+criticality: high
+data: personal
+connector: by-hand
+runbook: general
+roles:
+  - { id: manager, name: менеджер, can: веде клієнтів }
+  - { id: admin, name: адміністратор, can: змінює все, approval: [owner, security], max_days: 7 }
+how_to: { open: запросіть, close: вимкніть, export: вивантажте }
+plan: { price: "10.00", currency: USD, per: month, seats: 3 }
+contract: { renews_on: 2027-01-20, renews_itself: true, paid_from: картка }

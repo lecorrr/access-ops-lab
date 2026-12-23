@@ -1,0 +1,11 @@
+everyone: [login:employee, chat:member]
+departments:
+  Розробка: [code:developer]
+  Продажі: [crm:manager]
+  ІТ: []
+positions:
+  Керівник розробки: []
+  Розробник: []
+  Інженер: [login:operator]
+  Менеджер: []
+  Безпека: [login:auditor]

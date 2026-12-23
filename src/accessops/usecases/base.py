@@ -1,0 +1,114 @@
+"""What every use case shares: who is asking, the journal, notices and locks."""
+
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from django.db import connection
+
+from accessops.company import Company, Service
+from accessops.registers.models import JournalEntry, Notice, Person
+
+DESK_CHANNEL = "#it-desk"
+
+
+class DeskError(Exception):
+    """The request cannot be done, and the message tells the person why."""
+
+
+class NotAllowed(DeskError):
+    """This person may not do this."""
+
+
+class NotFound(DeskError):
+    """There is no such thing, or not for this person."""
+
+
+class Busy(DeskError):
+    """Another run is working on the same service."""
+
+
+@dataclass(frozen=True, slots=True)
+class Actor:
+    """Who is asking. The web builds it from the session, never from the request."""
+
+    login: str
+    person: Person | None = None
+    is_operator: bool = False
+    is_auditor: bool = False
+
+    @property
+    def may_read_registers(self) -> bool:
+        return self.is_operator or self.is_auditor
+
+    def is_person(self, person: Person) -> bool:
+        return self.person is not None and self.person.pk == person.pk
+
+
+RUNNER = Actor("runner", is_operator=True)
+
+
+def need_operator(actor: Actor) -> None:
+    if not actor.is_operator:
+        raise NotAllowed("Це може зробити лише оператор служби доступів.")
+
+
+def need_person(actor: Actor) -> Person:
+    if actor.person is None:
+        raise NotAllowed("Це робить людина зі свого облікового запису.")
+    return actor.person
+
+
+def service_of(company: Company, service_id: str) -> Service:
+    try:
+        return company.service(service_id)
+    except KeyError as error:
+        raise NotFound(f"Сервісу «{service_id}» немає в реєстрі.") from error
+
+
+def record(actor: Actor, action: str, subject: str, now: datetime, **detail: Any) -> None:
+    """Add to the journal. Ids, roles and reasons only: no secrets and no message texts."""
+    JournalEntry.objects.create(
+        at=now, actor=actor.login, action=action, subject=subject, detail=detail
+    )
+
+
+def tell(to: str, text: str, now: datetime) -> None:
+    """Queue a message. It goes out only if the surrounding transaction commits."""
+    Notice.objects.create(to=to, text=text, created_at=now, next_try_at=now)
+
+
+def tell_all(logins: set[str], text: str, now: datetime) -> None:
+    for login in sorted(logins):
+        tell(login, text, now)
+
+
+def lock_key(name: str) -> int:
+    return zlib.crc32(name.encode())
+
+
+@contextmanager
+def only_one(name: str) -> Iterator[None]:
+    """Hold a database-wide lock while calls to the outside are made.
+
+    A row lock would keep a transaction open during network calls. This one belongs to the
+    connection, so a process that dies lets go of it.
+    """
+    key = lock_key(name)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [key])
+        row = cursor.fetchone()
+        if not row or not row[0]:
+            raise Busy("Це саме зараз робить інший запуск. Спробуйте за хвилину.")
+    try:
+        yield
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+
+
+def day_and_time(moment: datetime, company: Company) -> str:
+    return moment.astimezone(company.about.timezone).strftime("%d.%m.%Y %H:%M")

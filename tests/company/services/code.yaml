@@ -1,0 +1,16 @@
+name: Код
+what_for: Репозиторії
+kind: self-hosted
+url: http://localhost:2
+owner: olena.vlasna
+deputy: dmytro.zastupnyi
+criticality: high
+data: internal
+connector: gitea
+runbook: general
+roles:
+  - { id: developer, name: розробник, can: пише код }
+  - { id: admin, name: адміністратор, can: змінює сервер, approval: [owner, security], max_days: 14 }
+robots:
+  - { login: desk, what_for: служба доступів }
+backup: { databases: [code], files: [code], max_age_hours: 26, restore_within_minutes: 30 }

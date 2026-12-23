@@ -1,0 +1,236 @@
+"""Which passwords are due, and a replacement that survives being killed half-way."""
+
+from collections.abc import Mapping
+from datetime import date, timedelta
+
+import pytest
+
+from accessops.fakes import FakePassword, FakeSecrets, FakeTokens
+from accessops.ports import OutsideError, Refused
+from accessops.registers.models import Finding, Rotation
+from accessops.usecases import credentials, requests
+from accessops.usecases.base import DeskError, NotAllowed, NotFound
+from accessops.usecases.requests import Ask
+from tests.world import DEVELOPER, OPERATOR, OWNER, SECURITY, SELLER, World
+
+PATH = "ops/services/code"
+
+
+class Killed(BaseException):
+    """The process died. Not an Exception, so that no handler takes it for a failed call."""
+
+
+class Dying(FakeSecrets):
+    """Dies right before its n-th write."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.writes_left = 1000
+
+    def write(self, path: str, values: Mapping[str, str], replaces: int) -> int:
+        if self.writes_left == 0:
+            raise Killed
+        self.writes_left -= 1
+        return super().write(path, values, replaces)
+
+
+@pytest.fixture
+def store() -> Dying:
+    store = Dying()
+    store.write(PATH, {"current": "old", "login": "desk"}, replaces=0)
+    return store
+
+
+# --- a password that we choose
+
+
+def test_a_replaced_password_works_and_the_old_one_does_not(store: Dying) -> None:
+    holder = FakePassword("old")
+    credentials.replace_password(store, PATH, holder)
+    secret = store.read(PATH)
+    assert holder.works(secret.values["current"])
+    assert not holder.works("old")
+    assert secret.values["login"] == "desk"
+    assert "pending" not in secret.values
+    assert store.kept_versions(PATH) == [secret.version]
+
+
+@pytest.mark.parametrize("writes", [0, 1])
+def test_a_replacement_killed_at_any_write_is_finished_by_the_next(
+    store: Dying, writes: int
+) -> None:
+    holder = FakePassword("old")
+    store.writes_left = writes
+    with pytest.raises(Killed):
+        credentials.replace_password(store, PATH, holder)
+    values = store.read(PATH).values
+    # Whatever happened, a stored value opens the door.
+    assert any(holder.works(values[name]) for name in ("current", "pending") if name in values)
+
+    store.writes_left = 1000
+    credentials.replace_password(store, PATH, holder)
+    assert holder.works(store.read(PATH).values["current"])
+    assert not holder.works("old")
+
+
+def test_a_pending_value_that_never_reached_the_service_is_forgotten(store: Dying) -> None:
+    holder = FakePassword("old")
+    store.write(PATH, {"current": "old", "pending": "never-sent"}, replaces=1)
+    credentials.replace_password(store, PATH, holder)
+    assert not holder.works("never-sent")
+    assert holder.works(store.read(PATH).values["current"])
+
+
+def test_a_stored_password_that_is_not_accepted_is_not_a_reason_to_guess(store: Dying) -> None:
+    holder = FakePassword("changed by hand")
+    with pytest.raises(Refused, match="is not accepted"):
+        credentials.replace_password(store, PATH, holder)
+    assert store.read(PATH).values["current"] == "old"
+
+
+def test_an_old_password_that_still_works_is_a_failure(store: Dying) -> None:
+    class Forgiving(FakePassword):
+        def works(self, value: str) -> bool:
+            return value == "old" or super().works(value)
+
+    with pytest.raises(OutsideError, match="the old password still works"):
+        credentials.replace_password(store, PATH, Forgiving("old"))
+
+
+# --- a token that the service makes up
+
+
+def test_a_replaced_token_is_the_only_one_left(store: Dying) -> None:
+    issuer = FakeTokens("old", "forgotten by someone")
+    credentials.replace_token(store, PATH, issuer, "rotation 1")
+    assert list(issuer.live.values()) == [store.read(PATH).values["current"]]
+
+
+def test_a_token_that_was_issued_and_lost_is_revoked_by_the_next_run(store: Dying) -> None:
+    issuer = FakeTokens("old")
+    store.writes_left = 0
+    with pytest.raises(Killed):
+        credentials.replace_token(store, PATH, issuer, "rotation 1")
+    assert len(issuer.live) == 2  # the old one, and one that nobody knows
+    store.writes_left = 1000
+    credentials.replace_token(store, PATH, issuer, "rotation 2")
+    assert list(issuer.live.values()) == [store.read(PATH).values["current"]]
+
+
+# --- the register
+
+
+def test_a_credential_nobody_ever_replaced_is_due(settled: World) -> None:
+    due = {one.credential.id: one.due for one in credentials.states(settled.company, settled.now)}
+    assert {name for name, reason in due.items() if reason} == {
+        "code-desk", "chat-desk", "crm-shared",
+    }  # fmt: skip
+    assert credentials.report_due(settled.actor(OPERATOR), settled.company, settled.now) == 1
+    assert Finding.objects.get().subject == "crm-shared"
+    assert "ще ніколи не змінювали" in settled.told(OWNER)[0]
+
+
+def test_a_rotation_leaves_a_trace_without_the_value(settled: World) -> None:
+    rotation = credentials.rotate(
+        settled.actor(OPERATOR), settled.company, "code-desk", settled.outside,
+        "never_rotated", settled.now,
+    )  # fmt: skip
+    assert rotation.status == "done"
+    current = settled.secrets.read(PATH).values["current"]
+    assert current != "code-0"
+    assert current not in rotation.detail
+    assert settled.journal("credential.rotation_done") == ["code-desk"]
+
+
+def test_a_failed_rotation_says_why_and_whom_it_concerns(settled: World) -> None:
+    settled.code_password.password = "changed by hand"
+    rotation = credentials.rotate(
+        settled.actor(OPERATOR), settled.company, "code-desk", settled.outside, "asked",
+        settled.now,
+    )  # fmt: skip
+    assert rotation.status == "failed"
+    assert "is not accepted" in rotation.detail
+    assert any("Не вдалося змінити «Пароль desk у коді»" in text for text in settled.told(OWNER))
+
+
+def test_a_rotation_that_died_does_not_block_the_next(settled: World) -> None:
+    Rotation.objects.create(
+        credential="code-desk", reason="too_old", status="running",
+        started_at=settled.now - timedelta(hours=1), done_by="runner",
+    )  # fmt: skip
+    rotation = credentials.rotate(
+        settled.actor(OPERATOR), settled.company, "code-desk", settled.outside, "asked",
+        settled.now,
+    )  # fmt: skip
+    assert rotation.status == "done"
+    assert Rotation.objects.filter(status="failed", detail="запуск обірвався").count() == 1
+
+
+def test_a_credential_is_due_the_day_somebody_who_knew_it_leaves(settled: World) -> None:
+    replace_crm(settled)
+    settled.later(days=1)
+    settled.change_hr("E7", last_day=date(2026, 12, 24))
+    settled.sync()
+    settled.later(hours=9)
+    settled.bring_up_to_date()
+    state = next(
+        one for one in credentials.states(settled.company, settled.now)
+        if one.credential.id == "crm-shared"
+    )  # fmt: skip
+    assert state.due
+    assert credentials.explain(state.due) == f"більше не мають доступу, але знають: {SELLER}"
+
+
+def test_temporary_admin_rights_that_ran_out_make_the_password_due(settled: World) -> None:
+    credentials.rotate(
+        settled.actor(OPERATOR), settled.company, "code-desk", settled.outside, "asked",
+        settled.now,
+    )  # fmt: skip
+    request = requests.ask_for_access(
+        settled.actor(DEVELOPER), settled.company, DEVELOPER, Ask("code", "admin", 1, "х"),
+        settled.now,
+    )  # fmt: skip
+    for login in (OWNER, SECURITY):
+        requests.decide(settled.actor(login), settled.company, request.pk, True, "", settled.now)
+    settled.later(days=2)
+    due = {one.credential.id: one.due for one in credentials.states(settled.company, settled.now)}
+    assert due["code-desk"]
+    assert due["code-desk"].who == (DEVELOPER,)
+
+
+def replace_crm(world: World) -> Rotation:
+    return credentials.replaced_by_hand(
+        world.actor(OWNER), world.company, "crm-shared", "старим не входить", world.now
+    )
+
+
+def test_the_owner_confirms_what_was_replaced_by_hand(settled: World) -> None:
+    credentials.report_due(settled.actor(OPERATOR), settled.company, settled.now)
+    replace_crm(settled)
+    assert Finding.objects.get().status == "closed"
+
+
+@pytest.mark.parametrize(
+    ("who", "credential", "note", "error", "message"),
+    [
+        (SECURITY, "crm-shared", "так", NotAllowed, "власник облікових даних"),
+        (OWNER, "code-desk", "так", DeskError, "змінює сама"),
+        (OWNER, "crm-shared", " ", DeskError, "старе значення вже не діє"),
+        (OWNER, "nope", "так", NotFound, "немає в реєстрі"),
+    ],
+)
+def test_a_replacement_by_hand_is_not_taken_on_trust(
+    settled: World, who: str, credential: str, note: str, error: type[DeskError], message: str
+) -> None:
+    with pytest.raises(error, match=message):
+        credentials.replaced_by_hand(
+            settled.actor(who), settled.company, credential, note, settled.now
+        )
+
+
+def test_the_desk_does_not_rotate_what_a_person_has_to(settled: World) -> None:
+    with pytest.raises(DeskError, match="змінює людина"):
+        credentials.rotate(
+            settled.actor(OPERATOR), settled.company, "crm-shared", settled.outside, "asked",
+            settled.now,
+        )  # fmt: skip

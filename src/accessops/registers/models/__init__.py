@@ -4,17 +4,24 @@ from accessops.registers.models.access import (
     Approval,
     Envelope,
     Finding,
+    FindingKind,
     Grant,
     KnownAccount,
     ServiceRequest,
     StandardException,
 )
-from accessops.registers.models.journal import ControlRun, JournalEntry, Notice
+from accessops.registers.models.journal import (
+    ControlRun,
+    ControlRunOutcome,
+    JournalEntry,
+    Notice,
+)
 from accessops.registers.models.people import DeskUser, Person
 from accessops.registers.models.reviews import Review, ReviewItem
 from accessops.registers.models.upkeep import (
     BackupState,
     Deadline,
+    DeadlineKind,
     RestoreDrill,
     Rotation,
     SeatCount,
@@ -28,10 +35,13 @@ __all__ = [
     "Approval",
     "BackupState",
     "ControlRun",
+    "ControlRunOutcome",
     "Deadline",
+    "DeadlineKind",
     "DeskUser",
     "Envelope",
     "Finding",
+    "FindingKind",
     "Grant",
     "Incident",
     "IncidentNote",

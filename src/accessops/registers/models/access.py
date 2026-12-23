@@ -357,6 +357,8 @@ class FindingKind(models.TextChoices):
     SEATS_OVER = "seats_over", "людей більше, ніж оплачених місць"
     LIST_OLD = "list_old", "давно не звіряли список користувачів"
     RUNBOOK_OLD = "runbook_old", "інструкцію давно не перечитували"
+    CREDENTIAL_DUE = "credential_due", "час змінити пароль"
+    REVIEW_LATE = "review_late", "перегляд доступів прострочено"
 
 
 class Finding(models.Model):

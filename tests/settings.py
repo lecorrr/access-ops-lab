@@ -10,7 +10,7 @@ os.environ.setdefault("DESK_DB_HOST", "127.0.0.1")
 os.environ.setdefault("DESK_DB_PORT", "5440")
 os.environ.setdefault("DESK_DB_USER", "postgres")
 os.environ.setdefault("DESK_DB_PASSWORD", "only-for-tests")
-os.environ.setdefault("DESK_COMPANY_DIR", str(ROOT / "company"))
-os.environ.setdefault("DESK_RUNBOOKS_DIR", str(ROOT / "docs/uk/runbooks"))
+os.environ.setdefault("DESK_COMPANY_DIR", str(ROOT / "tests/company"))
+os.environ.setdefault("DESK_RUNBOOKS_DIR", str(ROOT / "tests/runbooks"))
 
 from accessops.settings import *  # noqa: E402, F403

@@ -43,6 +43,16 @@ class WorkWeek:
             left -= closes - start
         raise AssertionError("unreachable: shifts never end")
 
+    def end_of_day(self, moment: datetime, days: int) -> datetime:
+        """Closing time on the `days`-th working day after the day of `moment`."""
+        if days < 1:
+            raise ValueError("count at least one working day")
+        day = moment.astimezone(self.zone).date()
+        while days:
+            day += timedelta(days=1)
+            days -= self.is_workday(day)
+        return self._utc(day, self.closes)
+
     def between(self, start: datetime, end: datetime) -> timedelta:
         """How much working time lies between two moments."""
         total = timedelta(0)

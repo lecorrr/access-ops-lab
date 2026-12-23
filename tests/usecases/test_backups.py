@@ -1,0 +1,126 @@
+"""A copy counts when it is fresh, of the usual size, and has been restored and compared."""
+
+import json
+from datetime import timedelta
+
+import pytest
+
+from accessops.registers.models import BackupState, RestoreDrill
+from accessops.usecases import backups
+from accessops.usecases.base import DeskError
+from tests.world import OPERATOR, OWNER, World
+
+
+def back_up(world: World, service: str = "code") -> None:
+    backups.back_up(world.actor(OPERATOR), world.company, service, world.outside, world.now)
+
+
+def drill(world: World, service: str = "code") -> RestoreDrill:
+    return backups.drill(world.actor(OPERATOR), world.company, service, world.outside, world.clock)
+
+
+def state(world: World, service: str = "code") -> BackupState:
+    backups.check_backups(world.actor(OPERATOR), world.company, world.vault, world.now)
+    return BackupState.objects.get(service=service)
+
+
+def test_a_restored_copy_is_compared_table_by_table_and_file_by_file(settled: World) -> None:
+    back_up(settled)
+    done = drill(settled)
+    assert (done.outcome, done.compared, done.differences) == ("passed", 3, [])
+    assert done.snapshot == "code-1"
+    assert list(settled.outside.working_folder.iterdir()) == []  # nothing stays on the disk
+
+
+def test_a_table_that_did_not_survive_fails_the_drill_and_is_named(settled: World) -> None:
+    back_up(settled)
+    settled.scratch.loses.add("public.user")
+    done = drill(settled)
+    assert (done.outcome, done.detail) == ("failed", "не збіглося: 1")
+    assert done.differences == [["code/public.user", "8", None]]
+    assert "Пробне відновлення «Код» не вдалося" in settled.told(OWNER)[-1]
+
+
+def test_a_changed_file_fails_the_drill(settled: World) -> None:
+    back_up(settled)
+    copy = next((settled.outside.working_folder.parent / "vault").glob("code-1"))
+    (copy / "files/code/repos/app.git/HEAD").write_text("garbage")
+    assert drill(settled).differences[0][0] == "code/repos/app.git/HEAD"
+
+
+def test_a_drill_without_a_copy_fails_with_a_reason(settled: World) -> None:
+    done = drill(settled)
+    assert (done.outcome, done.detail) == ("failed", "NotThere: жодної копії")
+
+
+def test_an_empty_copy_proves_nothing(settled: World) -> None:
+    settled.dumper.databases["desk"] = {}
+    back_up(settled, "desk")
+    assert drill(settled, "desk").detail == "у копії нічого не було"
+
+
+def test_a_copy_without_its_list_fails_the_drill(settled: World) -> None:
+    back_up(settled)
+    vault = settled.outside.working_folder.parent / "vault"
+    (vault / "code-1" / "manifest.json").write_text("{cut off")
+    assert drill(settled).detail.startswith("JSONDecodeError")
+
+
+def test_the_manifest_says_what_is_inside(settled: World) -> None:
+    back_up(settled)
+    vault = settled.outside.working_folder.parent / "vault"
+    manifest = json.loads((vault / "code-1" / "manifest.json").read_text())
+    assert manifest["databases"] == {"code": {"public.repo": "12", "public.user": "8"}}
+    assert list(manifest["files"]["code"]) == ["repos/app.git/HEAD"]
+
+
+def test_the_check_sees_a_missing_an_old_and_a_shrunken_copy(settled: World) -> None:
+    assert state(settled).problem == "жодної копії"
+    back_up(settled)
+    assert state(settled).problem == ""
+    settled.later(hours=27)
+    assert state(settled).problem == "остання копія старша за 26 год."
+    settled.dumper.databases["code"] = {f"public.t{number}": "1" for number in range(200)}
+    for _ in range(3):
+        back_up(settled)
+        settled.later(minutes=1)
+    settled.dumper.databases["code"] = {"public.repo": "0"}
+    back_up(settled)
+    assert state(settled).problem == "остання копія значно менша за попередні"
+
+
+def test_a_repository_that_does_not_verify_is_a_problem_for_every_copy(settled: World) -> None:
+    back_up(settled)
+    settled.vault.is_damaged = True
+    assert state(settled).problem.startswith("сховище не пройшло перевірку")
+
+
+def test_the_drill_goes_to_the_service_that_waited_longest(settled: World) -> None:
+    for service in ("code", "desk"):
+        back_up(settled, service)
+    assert backups.choose_drill(settled.company) == "code"
+    drill(settled, "code")
+    assert backups.choose_drill(settled.company) == "desk"
+    settled.later(days=7)
+    drill(settled, "desk")
+    assert backups.choose_drill(settled.company) == "code"
+
+
+def test_a_failed_drill_does_not_count_as_proof(settled: World) -> None:
+    drill(settled, "code")  # there is no copy yet
+    assert backups.choose_drill(settled.company) == "code"
+
+
+def test_a_drill_measures_its_time(settled: World) -> None:
+    back_up(settled)
+    moments = iter([settled.now, settled.now + timedelta(minutes=4)])
+    done = backups.drill(
+        settled.actor(OPERATOR), settled.company, "code", settled.outside, lambda: next(moments)
+    )
+    assert done.finished_at
+    assert done.finished_at - done.started_at == timedelta(minutes=4)
+
+
+def test_a_service_without_a_backup_plan_says_so(settled: World) -> None:
+    with pytest.raises(DeskError, match="копії не передбачено"):
+        back_up(settled, "chat")

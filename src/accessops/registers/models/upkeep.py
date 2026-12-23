@@ -58,7 +58,6 @@ class SentReminder(models.Model):
 
 
 class RotationReason(models.TextChoices):
-    FIRST = "first", "перше значення"
     NEVER = Why.NEVER.value, "ще ніколи не змінювали"
     AGE = Why.AGE.value, "минув строк"
     SOMEONE_LEFT = Why.SOMEONE_LEFT.value, "пішла людина, яка його знала"

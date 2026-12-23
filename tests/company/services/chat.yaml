@@ -1,0 +1,13 @@
+name: Чат
+what_for: Листування
+kind: self-hosted
+url: http://localhost:3
+owner: iryna.operator
+deputy: dmytro.zastupnyi
+criticality: normal
+data: internal
+connector: mattermost
+runbook: general
+roles:
+  - { id: member, name: учасник, can: пише, approval: [] }
+no_backup_because: у тестах копіюємо код і саму службу

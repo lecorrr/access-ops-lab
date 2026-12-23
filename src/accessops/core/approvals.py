@@ -55,6 +55,27 @@ def can_be_approved(voices: Iterable[Voice], deciders: Deciders, involved: Colle
     return bool(first) and bool(second) and len(first | second) > 1
 
 
+def voice_of(
+    login: str,
+    outstanding: Collection[Voice],
+    deciders: Deciders,
+    involved: Collection[str],
+    decided: Collection[str],
+) -> Voice | None:
+    """The voice this person speaks for now, or None when the decision is not theirs.
+
+    Someone who could speak for either takes the one that leaves the other to somebody else.
+    """
+    mine = [
+        voice for voice in outstanding if login in may_decide(voice, deciders, involved, decided)
+    ]
+    for voice in mine:
+        rest = [other for other in outstanding if other is not voice]
+        if all(may_decide(other, deciders, involved, {*decided, login}) for other in rest):
+            return voice
+    return mine[0] if mine else None
+
+
 def check_days(terms: RoleTerms, days: int | None) -> None:
     if days is not None and days < 1:
         raise RequestRefused("Доступ надається щонайменше на один день.")

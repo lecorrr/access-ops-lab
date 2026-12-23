@@ -1,0 +1,15 @@
+name: Вхід
+what_for: Один вхід
+kind: self-hosted
+url: http://localhost:1
+owner: serhii.bezpechnyi
+deputy: iryna.operator
+criticality: high
+data: personal
+connector: keycloak
+runbook: general
+roles:
+  - { id: employee, name: працівник, can: входить }
+  - { id: auditor, name: аудитор, can: читає, approval: [owner, security] }
+  - { id: operator, name: оператор, can: веде, approval: [owner, security] }
+no_backup_because: у тестах копіюємо код і саму службу
