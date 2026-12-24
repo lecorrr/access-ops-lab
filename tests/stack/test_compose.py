@@ -9,11 +9,11 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = yaml.safe_load((ROOT / "compose.yaml").read_text())
 SERVICES: dict[str, dict[str, Any]] = COMPOSE["services"]
-ONCE = {"migrate", "stack-tests"}  # they do their work and end
+ONCE = {"migrate", "stack-tests", "backup-disk"}  # they do their work and end
 
 
 def networks(name: str) -> set[str]:
-    return set(SERVICES[name]["networks"])
+    return set(SERVICES[name].get("networks", []))
 
 
 @pytest.mark.parametrize("name", SERVICES)
@@ -62,3 +62,13 @@ def test_the_pages_have_no_key_of_the_runner() -> None:
 
 def test_the_database_of_restores_is_nowhere_near_the_live_one() -> None:
     assert networks("scratch-db").isdisjoint(networks("postgres"))
+
+
+def test_copies_can_be_deleted_only_by_a_person_on_the_disk_of_their_server() -> None:
+    volumes = {name: service.get("volumes", []) for name, service in SERVICES.items()}
+    disk = {name for name, all_of_them in volumes.items() if "backup-data:/data" in all_of_them}
+    assert disk == {"backup-server", "backup-disk"}
+    assert "--append-only" in SERVICES["backup-server"]["command"][-1]
+    by_hand = SERVICES["backup-disk"]
+    assert (by_hand["profiles"], by_hand["network_mode"]) == (["by-hand"], "none")
+    assert "networks" not in by_hand

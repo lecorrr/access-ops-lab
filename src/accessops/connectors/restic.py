@@ -14,6 +14,8 @@ from accessops.core.backups import Snapshot
 from accessops.ports import NotThere, OutsideError, Refused, Unavailable
 
 LONGEST = 60 * 60  # seconds
+# A check and a cleanup keep everybody else out of the repository for as long as they take.
+PATIENTLY = ("--retry-lock", "10m")
 # What restic says with its exit code, from 0.17 on.
 KINDS = {10: NotThere, 11: Unavailable, 12: Refused}
 
@@ -96,7 +98,7 @@ class Restic:
         what = f"restic {arguments[0]}"
         try:
             done = subprocess.run(  # noqa: S603 - a fixed program, no shell
-                ["restic", *arguments],  # noqa: S607 - found on the PATH of our own image
+                ["restic", *PATIENTLY, *arguments],  # noqa: S607 - on the PATH of our own image
                 env=self._environment, capture_output=True, text=True, timeout=LONGEST, check=False,
             )  # fmt: skip
         except subprocess.TimeoutExpired as error:

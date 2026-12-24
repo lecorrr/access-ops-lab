@@ -221,6 +221,25 @@ services:
       retries: 20
     networks: [backups, watch]
 
+  # The disk of the backup server with full rights, for a person at its console: old copies and old
+  # keys can be deleted only from here. In a real company this server is another machine.
+  backup-disk:
+    <<: *service
+    profiles: [by-hand]
+    image: access-ops-lab/runner:${DESK_VERSION:-dev}
+    entrypoint: [restic, --repo, /data/desk, --cache-dir, /tmp/cache]
+    command: [snapshots]
+    restart: "no"
+    user: "0:0" # the files belong to the backup server, which has this user and no capabilities
+    environment:
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD}
+      TMPDIR: /tmp # the image has it in a folder of the runner's own user
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: ["backup-data:/data"]
+    mem_limit: 512m
+    network_mode: none
+
   # Restores are tried here. Its data lives in memory and is gone with the container.
   scratch-db:
     <<: *service

@@ -2,6 +2,7 @@
 
 import secrets
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -130,6 +131,23 @@ def test_a_person_can_run_restic_by_hand(
     assert kept.snapshot_id[:8] in capfd.readouterr().out
     assert vault.by_hand(["restore", "nonsense", "--target", "/nowhere"]) == 1
     assert "no matching ID found" in capfd.readouterr().err
+
+
+@real
+def test_a_copy_and_a_check_at_the_same_time_wait_for_each_other(
+    repository: Callable[..., Restic], folder: Path
+) -> None:
+    vault, service = repository(), f"contract-{secrets.token_hex(4)}"
+
+    def three_checks() -> None:
+        for _ in range(3):
+            vault.check()
+
+    with ThreadPoolExecutor() as pool:
+        checks = pool.submit(three_checks)
+        copies = [vault.store(folder, service) for _ in range(3)]
+        checks.result()
+    assert vault.snapshots(service) == copies
 
 
 @real
