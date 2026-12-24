@@ -142,6 +142,8 @@ def import_list(
         raise DeskError("Цей сервіс служба доступів читає сама.")
     if not accounts:
         raise DeskError("У списку немає жодного запису. Перевірте файл.")
+    if not Person.objects.exists():
+        raise DeskError("Кадрову таблицю ще не прочитано, тож нема з ким звіряти.")
     if unknown := {one.role for one in accounts if one.role} - set(service.ranked):
         raise DeskError(f"У реєстрі немає ролей: {', '.join(sorted(unknown))}.")
     claimed = {

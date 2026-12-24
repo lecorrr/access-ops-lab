@@ -4,7 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from accessops.registers.models import Grant, Review, ReviewItem, StandardException
+from accessops.registers.models import (
+    Grant,
+    JournalEntry,
+    Review,
+    ReviewItem,
+    StandardException,
+)
 from accessops.usecases import reviews
 from accessops.usecases.base import DeskError, NotAllowed, NotFound
 from tests.world import DEPUTY, DEVELOPER, OPERATOR, OWNER, SECURITY, World
@@ -23,7 +29,7 @@ def items(review: Review) -> dict[str, ReviewItem]:
 def test_a_review_opens_once_a_quarter_for_every_service_with_accounts(settled: World) -> None:
     operator = settled.actor(OPERATOR)
     opened = reviews.open_reviews(operator, settled.company, settled.now)
-    assert [review.service for review in opened] == ["chat", "code", "crm", "login"]
+    assert [review.service for review in opened] == ["code", "crm", "login"]
     assert opened[0].period == "2026-Q4"
     assert reviews.open_reviews(operator, settled.company, settled.now) == []
     settled.later(days=10)
@@ -32,7 +38,8 @@ def test_a_review_opens_once_a_quarter_for_every_service_with_accounts(settled: 
 
 def test_what_everybody_gets_is_not_put_to_the_reviewer(settled: World) -> None:
     reviews.open_reviews(settled.actor(OPERATOR), settled.company, settled.now)
-    assert not Review.objects.get(service="chat").items.exists()
+    assert not Review.objects.filter(service="chat").exists(), "nobody has more than the usual"
+    assert JournalEntry.objects.get(action="review.not_needed").subject == "chat"
     assert set(items(Review.objects.get(service="login"))) == {
         SECURITY, "tamara.bezpechna", OPERATOR,
     }  # fmt: skip

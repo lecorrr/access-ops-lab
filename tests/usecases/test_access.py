@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -15,7 +16,7 @@ from accessops.registers.models import (
     KnownAccount,
 )
 from accessops.usecases import accounts, by_hand, envelopes, findings, grants
-from accessops.usecases.base import Busy, DeskError, NotAllowed, NotFound, lock_key
+from accessops.usecases.base import RUNNER, Busy, DeskError, NotAllowed, NotFound, lock_key
 from tests.world import (
     DEVELOPER,
     OPERATOR,
@@ -332,6 +333,25 @@ def test_a_list_that_makes_no_sense_is_refused(
 
 
 # --- giving access back
+
+
+def test_a_list_waits_for_the_people_it_is_compared_with(empty: None, tmp_path: Path) -> None:
+    world = World(tmp_path)
+    listed = [Account("1", SELLER, "", "manager", active=True)]
+    with pytest.raises(DeskError, match="Кадрову таблицю ще не прочитано"):
+        by_hand.import_list(RUNNER, world.company, "crm", listed, world.now)
+
+
+def test_an_account_made_before_its_owner_was_hired_finds_them(settled: World) -> None:
+    operator = settled.actor(OPERATOR)
+    early = Account("n", "n.nova", "Nina.Nova@test.example", "manager", active=True)
+    outcome = by_hand.import_list(operator, settled.company, "crm", [early], settled.now)
+    assert outcome.findings == 1, "nobody knows whose it is"
+    settled.hr.people["E9"] = hr_row(9, "Ніна Нова", "Продажі", "Менеджер", "E1")
+    settled.sync()
+    settled.bring_up_to_date()
+    assert KnownAccount.objects.get(login="n.nova").person == settled.person("nina.nova")
+    assert by_hand.plan(operator, settled.company, "crm", settled.now).findings == 0
 
 
 def test_access_from_the_standard_is_not_given_back(settled: World) -> None:

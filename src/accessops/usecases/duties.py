@@ -235,8 +235,10 @@ def audit_seats(company: Company, outside: Outside, clock: Clock) -> Result:
     counts = upkeep.audit_seats(RUNNER, company, clock())
     monthly, saving = upkeep.total(counts, company)
     over = [count.service for count in counts if _over(count)]
+    unseen = [count.service for count in counts if count.used is None]
     return Result(
-        f"{monthly} на місяць, можна заощадити {saving}",
+        f"{monthly} на місяць, можна заощадити {saving}"
+        + (f"; список користувачів ще не звіряли: {len(unseen)}" if unseen else ""),
         needs_a_person=bool(over or saving.amount),
         evidence={
             "services": {
@@ -244,12 +246,13 @@ def audit_seats(company: Company, outside: Outside, clock: Clock) -> Result:
                 for one in counts
             },
             "over": over,
+            "unseen": unseen,
         },
     )
 
 
 def _over(count: SeatCount) -> bool:
-    return count.bought is not None and count.used > count.bought
+    return count.bought is not None and count.used is not None and count.used > count.bought
 
 
 def open_reviews(company: Company, outside: Outside, clock: Clock) -> Result:

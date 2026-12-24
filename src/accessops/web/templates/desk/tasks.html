@@ -33,7 +33,7 @@
   <div class="wide"><table>
     <thead><tr><th>Коли</th><th>Сервіс</th><th>Дія</th><th>Людина</th><th>Хто зробив</th><th>Нотатка</th></tr></thead>
     <tbody>{% for one in done %}
-      <tr><td>{{ one.finished_at|moment }}</td><td>{{ one.service|service }}</td><td>{{ one.get_kind_display }}</td><td>{% who one.person %}</td><td>{{ one.finished_by }}</td><td>{{ one.note }}</td></tr>
+      <tr><td>{{ one.finished_at|moment }}</td><td>{{ one.service|service }}</td><td>{{ one.get_kind_display }}</td><td>{% who one.person %}</td><td>{{ names|pick:one.finished_by }}</td><td>{{ one.note }}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Ще нічого.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endblock %}

@@ -1,6 +1,7 @@
 """How the pages word things. Ids that the register no longer has are shown as they are."""
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal
@@ -14,15 +15,17 @@ from django.utils.timezone import get_current_timezone, localtime
 
 from accessops.core.deadlines import days_left
 from accessops.core.money import Money
+from accessops.core.timetable import WEEKDAYS, AtTime, Every, Timetable
 from accessops.registers.models import Person
 from accessops.web import register as sources
 
 register = template.Library()  # the name Django looks for
+TOGETHER = "\u00a0"  # a space at which a line does not break
 
 
 @register.filter
 def moment(value: datetime | None) -> str:
-    return localtime(value).strftime("%d.%m.%Y %H:%M") if value else "—"
+    return localtime(value).strftime(f"%d.%m.%Y{TOGETHER}%H:%M") if value else "—"
 
 
 @register.filter
@@ -41,7 +44,7 @@ def count(number: int, words: str) -> str:
         word = few
     else:
         word = many
-    return f"{number} {word}"
+    return f"{number}{TOGETHER}{word}"
 
 
 @register.simple_tag(takes_context=True)
@@ -51,7 +54,7 @@ def left(context: dict[str, Any], ends_at: datetime) -> str:
     if days == 0:
         return "сьогодні"
     words = count(abs(days), "день,дні,днів")
-    return f"через {words}" if days > 0 else f"{words} тому"
+    return f"через{TOGETHER}{words}" if days > 0 else f"{words}{TOGETHER}тому"
 
 
 @register.filter
@@ -64,9 +67,9 @@ def size(size_bytes: int) -> str:
     amount = float(size_bytes)
     for unit in ("Б", "КБ", "МБ"):
         if amount < 1024:
-            return f"{amount:.0f} {unit}"
+            return f"{amount:.0f}{TOGETHER}{unit}"
         amount /= 1024
-    return f"{amount:.1f} ГБ".replace(".", ",")
+    return f"{amount:.1f}{TOGETHER}ГБ".replace(".", ",")
 
 
 @register.filter
@@ -90,6 +93,37 @@ def control(control_id: str) -> str:
     return known.get(control_id, control_id)
 
 
+@register.filter
+def credential(credential_id: str) -> str:
+    known = {one.id: one.name for one in sources.company().credentials}
+    return known.get(credential_id, credential_id)
+
+
+DAYS = {
+    "daily": "щодня",
+    "workdays": "робочими днями",
+    "quarter": "першого робочого дня кварталу",
+} | dict(
+    zip(
+        WEEKDAYS,
+        ("щопонеділка", "щовівторка", "щосереди", "щочетверга", "щоп'ятниці", "щосуботи",
+         "щонеділі"),
+        strict=True,
+    )
+)  # fmt: skip
+
+
+@register.filter
+def timetable(when: Timetable) -> str:
+    """`workdays 09:05` -> `робочими днями, 09:05`. The page of a test shows every form."""
+    if isinstance(when, Every):
+        return f"кожні {int(when.interval.total_seconds()) // 60}{TOGETHER}хв"
+    assert isinstance(when, AtTime)  # noqa: S101 - there are two kinds
+    rule = when.text.rpartition(" ")[0]
+    words = DAYS.get(rule) or f"{rule.removeprefix('day ')}-го числа"
+    return f"{words}, {when.at:%H:%M}"
+
+
 TONES = {
     "good": ("passed", "done", "approved", "registered", "closed", "keep"),
     "warn": ("attention", "waiting", "asked", "running", "warning", "accepted", "open"),
@@ -108,6 +142,13 @@ def badge(value: str, words: str) -> SafeString:
 def pairs(values: Mapping[str, object]) -> list[tuple[str, object]]:
     """In a template `values.items` is the value under the key "items", if there is one."""
     return list(values.items())
+
+
+@register.filter
+def brief(value: object) -> str:
+    """A long digest by its beginning, as restic shows it. The journal keeps it whole."""
+    words = str(value)
+    return f"{words[:8]}…" if re.fullmatch(r"[0-9a-f]{40,}", words) else words
 
 
 @register.filter

@@ -5,12 +5,12 @@
 <p class="lead">Підписки, домени й сертифікати. Дату сертифіката служба читає із самого сервера, домену — у реєстратора, підписки — з реєстру.</p>
 <section class="card">
   <div class="wide"><table>
-    <thead><tr><th>Що</th><th>Вид</th><th>Закінчується</th><th></th><th>Продовжується</th><th>Відповідає</th><th>Нагадано</th></tr></thead>
+    <thead><tr><th>Що</th><th>Вид</th><th>Закінчується</th><th></th><th>Продовжується</th><th>Відповідає, заступник</th><th>Нагадано</th></tr></thead>
     <tbody>{% for one in deadlines %}
       <tr><td>{% if one.service %}<a href="{% url 'service' one.service %}">{{ one.subject }}</a>{% else %}{{ one.subject }}{% endif %}</td><td>{{ one.get_kind_display }}</td>
         {% if one.ends_at %}<td>{{ one.ends_at|day }}</td><td>{% if one.ends_at <= soon %}{% if one.ends_at < now %}{% badge "failed" "минуло" %}{% else %}{% badge "attention" "скоро" %}{% endif %} {% endif %}{% left one.ends_at %}</td>
         {% else %}<td colspan="2" class="late">{{ one.problem }}</td>{% endif %}
-        <td>{% if one.renews_itself %}само{% else %}вручну{% endif %}</td><td>{{ one.owner }}, {{ one.deputy }}</td>
+        <td>{% if one.renews_itself %}само{% else %}вручну{% endif %}</td><td>{{ names|pick:one.owner }}<br><span class="quiet">{{ names|pick:one.deputy }}</span></td>
         <td>{% for each in one.reminders.all %}{% if each.ends_at == one.ends_at %}за {{ each.rung }} дн. {% endif %}{% endfor %}</td></tr>
     {% empty %}<tr><td colspan="7" class="none">Дати ще не зібрано.</td></tr>{% endfor %}</tbody></table></div>
 </section>

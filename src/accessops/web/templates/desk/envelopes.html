@@ -17,7 +17,7 @@
   <div class="wide"><table>
     <thead><tr><th>Кому</th><th>Хто відкрив</th><th>Коли</th></tr></thead>
     <tbody>{% for one in recent %}
-      <tr><td>{% who one.person %}</td><td>{{ one.opened_by }}</td><td>{{ one.opened_at|moment }}</td></tr>
+      <tr><td>{% who one.person %}</td><td>{{ names|pick:one.opened_by }}</td><td>{{ one.opened_at|moment }}</td></tr>
     {% empty %}<tr><td colspan="3" class="none">Ще нікому.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endblock %}

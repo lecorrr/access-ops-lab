@@ -37,7 +37,7 @@ def period_of(company: Company, now: datetime) -> str:
 
 @transaction.atomic
 def open_reviews(actor: Actor, company: Company, now: datetime) -> list[Review]:
-    """Open this quarter's review for every service with accounts, once."""
+    """Open this quarter's review for every service where somebody has more than the usual."""
     need_operator(actor)
     period = period_of(company, now)
     done = set(Review.objects.filter(period=period).values_list("service", flat=True))
@@ -48,6 +48,10 @@ def open_reviews(actor: Actor, company: Company, now: datetime) -> list[Review]:
             continue
         if service.owner not in people or service.deputy not in people:
             raise DeskError(f"Власника або заступника «{service.name}» немає серед людей.")
+        rows = _worth_a_look(company, service, now)
+        if not rows:
+            record(actor, "review.not_needed", service.id, now, period=period)
+            continue
         review = Review.objects.create(
             service=service.id,
             period=period,
@@ -56,16 +60,18 @@ def open_reviews(actor: Actor, company: Company, now: datetime) -> list[Review]:
             opened_at=now,
             due_at=company.about.week.end_of_day(now, company.policy.review_within_days),
         )
-        count = _add_items(company, service, review, now)
-        record(actor, "review.opened", service.id, now, period=period, items=count)
-        text = f"Перегляд доступів до «{service.name}» за {period}: рядків {count}."
+        for row in rows:
+            row.review = review
+        ReviewItem.objects.bulk_create(rows)
+        record(actor, "review.opened", service.id, now, period=period, items=len(rows))
+        text = f"Перегляд доступів до «{service.name}» за {period}: рядків {len(rows)}."
         tell_all({service.owner, service.deputy}, text, now)
         opened.append(review)
     return opened
 
 
-def _add_items(company: Company, service: Service, review: Review, now: datetime) -> int:
-    """List what deserves a look.
+def _worth_a_look(company: Company, service: Service, now: datetime) -> list[ReviewItem]:
+    """The accesses to go through; none, when everybody has only what the standard gives.
 
     The weakest role that everybody gets by the standard is left out: going through forty
     identical lines teaches people to press "keep" without reading.
@@ -75,18 +81,11 @@ def _add_items(company: Company, service: Service, review: Review, now: datetime
         for account in KnownAccount.objects.filter(service=service.id, active=True)
     }
     grants = Grant.objects.filter(open_grants(now), service=service.id).select_related("person")
-    items = [
-        ReviewItem(
-            review=review,
-            grant=grant,
-            person=grant.person,
-            last_seen=last_seen.get(grant.person_id),
-        )
+    return [
+        ReviewItem(grant=grant, person=grant.person, last_seen=last_seen.get(grant.person_id))
         for grant in grants
         if not is_for_everyone(company, grant)
     ]
-    ReviewItem.objects.bulk_create(items)
-    return len(items)
 
 
 def is_for_everyone(company: Company, grant: Grant) -> bool:

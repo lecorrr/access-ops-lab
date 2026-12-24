@@ -8,7 +8,7 @@
     <thead><tr><th>Доручено</th><th>Що</th><th>Сервіс</th><th>Кого стосується</th><th>Хто доручив</th><th>Результат</th></tr></thead>
     <tbody>{% for one in page.rows %}
       <tr><td>{{ one.asked_at|moment }}</td><td>{{ one.get_kind_display }}</td><td>{{ one.service|service|default:"—" }}</td><td>{{ one.subject|default:"—" }}</td>
-        <td>{{ one.asked_by }}</td><td>{% badge one.status one.get_status_display %} {{ one.result }}</td></tr>
+        <td>{{ names|pick:one.asked_by }}</td><td>{% badge one.status one.get_status_display %} {{ one.result }}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Доручень ще не було.</td></tr>{% endfor %}</tbody></table></div>
   {% if page.older %}<p><a href="?before={{ page.older|urlencode }}">Давніші</a></p>{% endif %}
 </section>

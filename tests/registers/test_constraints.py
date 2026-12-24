@@ -242,6 +242,7 @@ BROKEN: dict[str, tuple[type[models.Model], dict[str, Any]]] = {
     ),
     "seat_counts_once_per_audit": (SeatCount, ONCE_MORE),
     "seat_counts_idle_are_among_used": (SeatCount, {"idle": 3}),
+    "seat_counts_unseen_lists_promise_nothing": (SeatCount, {"used": None, "saving": "5.00"}),
     "seat_counts_amounts_not_negative": (SeatCount, {"saving": "-1.00"}),
     "orders_kind_known": (Order, {"kind": "tea"}),
     "orders_status_known": (Order, {"status": "maybe", "finished_at": LATER}),

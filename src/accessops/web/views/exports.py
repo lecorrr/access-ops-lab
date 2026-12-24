@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 
 from django.http import HttpResponse
+from django.utils.timezone import localtime
 from django.views.decorators.http import require_GET
 
 from accessops.company import Company
@@ -14,9 +15,14 @@ from accessops.usecases.grants import open_grants
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_readers
 from accessops.web.tables import csv_file
-from accessops.web.templatetags.desk import day, moment, role, service
+from accessops.web.templatetags.desk import day, role, service
 
 Table = tuple[Sequence[str], Iterable[Sequence[object]]]
+
+
+def _at(moment: datetime | None) -> str:
+    """Without the unbreakable space of the pages, which a spreadsheet takes for text."""
+    return f"{localtime(moment):%d.%m.%Y %H:%M}" if moment else ""
 
 
 def _access(company: Company, now: datetime) -> Table:
@@ -36,7 +42,7 @@ def _access(company: Company, now: datetime) -> Table:
             grant.person.full_name, grant.person.login, grant.person.department,
             grant.person.position, service(grant.service), role(grant.service, grant.role),
             grant.because, day(grant.opened_at), day(grant.expires_at),
-            moment(seen.get((grant.person_id, grant.service))),
+            _at(seen.get((grant.person_id, grant.service))),
         )
         for grant in grants
     )  # fmt: skip
@@ -60,8 +66,10 @@ def _costs(company: Company, now: datetime) -> Table:
                "На місяць", "Можна заощадити", "Валюта")  # fmt: skip
     return columns, (
         (
-            service(one.service), day(one.counted_at), one.bought, one.used, one.idle,
-            one.monthly, one.saving, one.currency,
+            service(one.service), day(one.counted_at), one.bought,
+            *(("список не звіряли", "", one.monthly, "") if one.used is None
+              else (one.used, one.idle, one.monthly, one.saving)),
+            one.currency,
         )
         for one in newest
     )  # fmt: skip

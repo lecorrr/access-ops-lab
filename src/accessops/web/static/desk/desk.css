@@ -87,6 +87,9 @@ input[type="file"] { border: 0; padding-left: 0; }
 .act { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0 0 .4rem; }
 .act input[type="text"] { flex: 1 1 11rem; min-width: 9rem; }
 .act.upload { margin-top: .75rem; }
+td .act:last-child, .acts .act { margin-bottom: 0; }
+.acts { white-space: nowrap; }
+.acts .act { display: inline-flex; margin: 0 .4rem .4rem 0; }
 .filter { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; margin: 0 0 1.25rem; }
 .filter label { display: grid; gap: .2rem; color: var(--quiet); font-size: .9rem; }
 .big { max-width: 44rem; }
@@ -100,7 +103,8 @@ input[type="file"] { border: 0; padding-left: 0; }
 
 .said { padding: .65rem 1rem; border-radius: var(--radius); margin: 0 0 1.25rem; background: var(--good-paper); color: var(--good); font-weight: 600; }
 .said.error { background: var(--bad-paper); color: var(--bad); }
-code { font: .92em ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap: anywhere; }
+code { font: .92em ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap: break-word; }
+td code { white-space: nowrap; }
 .password { font-size: 1.35rem; user-select: all; background: var(--paper); padding: .2rem .5rem; border-radius: 7px; }
 pre { overflow-x: auto; background: var(--paper); padding: .8rem 1rem; border-radius: 7px; margin: .5rem 0 0; font: .87rem/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace; }
 summary { cursor: pointer; color: var(--accent); }

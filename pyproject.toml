@@ -78,7 +78,7 @@ max-args = 7
 [tool.mypy]
 strict = true
 python_version = "3.14"
-files = ["src", "tests"]
+files = ["src", "tests", "stack", "scripts"]
 mypy_path = "src"
 plugins = ["mypy_django_plugin.main", "pydantic.mypy"]
 exclude = ["/migrations/"]

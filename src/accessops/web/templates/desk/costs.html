@@ -11,10 +11,11 @@
     <thead><tr><th>Сервіс</th><th class="number">Куплено місць</th><th class="number">Користуються</th><th class="number">На місяць</th><th class="number">Можна заощадити</th><th>Давно не заходили</th></tr></thead>
     <tbody>{% for service, count, idle in rows %}
       <tr><td><a href="{% url 'service' service.id %}">{{ service.name }}</a></td><td class="number">{{ count.bought|default_if_none:"за фактом" }}</td>
-        <td class="number{% if count.bought and count.used > count.bought %} late{% endif %}">{{ count.used }}</td><td class="number">{{ count.monthly|money:count.currency }}</td>
-        <td class="number">{{ count.saving|money:count.currency }}</td>
+        <td class="number{% if count.bought and count.used > count.bought %} late{% endif %}">{{ count.used|default_if_none:"не звіряли" }}</td><td class="number">{{ count.monthly|money:count.currency }}</td>
+        <td class="number">{% if count.used is None %}невідомо{% else %}{{ count.saving|money:count.currency }}{% endif %}</td>
         <td>{% for one in idle %}<code>{{ one.login }}</code>{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Місця ще не рахували.</td></tr>{% endfor %}</tbody></table></div>
+  {% if unseen %}<p>Список користувачів ще не звіряли: {{ unseen|join:", " }}. Скільки там зайвого, буде видно, коли його <a href="{% url 'tasks' %}">завантажать</a>.</p>{% endif %}
   <p class="quiet">Пораховано {{ counted_at|moment }}. Ціни перераховано за обліковим курсом із реєстру.</p>
 </section>
 {% if history|length > 1 %}

@@ -7,7 +7,7 @@ import pytest
 
 from accessops.core.access import Account
 from accessops.ports import CertificateFacts
-from accessops.registers.models import Deadline, Finding, SeatCount
+from accessops.registers.models import AccessStep, Deadline, Finding, SeatCount
 from accessops.usecases import by_hand, upkeep
 from tests.world import DEPUTY, DEVELOPER, OPERATOR, OWNER, SELLER, World
 
@@ -141,6 +141,18 @@ def test_more_people_than_seats_is_a_finding(settled: World) -> None:
     upkeep.audit_seats(operator, settled.company, settled.now)
     assert Finding.objects.get(kind="seats_over").detail == "«CRM»: 4 людей на 3 місць."
     assert SeatCount.objects.get().saving == 0
+
+
+def test_a_user_list_nobody_has_seen_promises_no_savings(settled: World) -> None:
+    """What people said they did by hand is not the list: the free seats may be taken."""
+    operator = settled.actor(OPERATOR)
+    by_hand.plan(operator, settled.company, "crm", settled.now)
+    task = AccessStep.objects.get(service="crm", status="open", person__login=SELLER)
+    by_hand.finish_task(operator, settled.company, task.pk, "", settled.now)
+    (count,) = upkeep.audit_seats(operator, settled.company, settled.now)
+    assert count.used is None
+    assert (count.idle, count.saving) == (0, Decimal(0))
+    assert count.monthly == Decimal("1200.00"), "the price is known from the contract"
 
 
 def test_a_list_without_sign_in_times_accuses_nobody(settled: World) -> None:

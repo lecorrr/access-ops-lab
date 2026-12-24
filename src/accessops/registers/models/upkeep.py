@@ -181,7 +181,7 @@ class SeatCount(models.Model):
     service = models.TextField()
     counted_at = models.DateTimeField()
     bought = models.PositiveIntegerField(null=True, blank=True)  # null: one price for everybody
-    used = models.PositiveIntegerField()
+    used = models.PositiveIntegerField(null=True, blank=True)  # null: its user list was never seen
     idle = models.PositiveIntegerField()
     monthly = models.DecimalField(max_digits=19, decimal_places=2)
     saving = models.DecimalField(max_digits=19, decimal_places=2)
@@ -196,6 +196,10 @@ class SeatCount(models.Model):
             ),
             models.CheckConstraint(
                 name="seat_counts_idle_are_among_used", condition=Q(idle__lte=models.F("used"))
+            ),
+            models.CheckConstraint(
+                name="seat_counts_unseen_lists_promise_nothing",
+                condition=Q(used__isnull=False) | Q(idle=0, saving=0),
             ),
             models.CheckConstraint(
                 name="seat_counts_amounts_not_negative",

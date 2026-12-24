@@ -43,7 +43,7 @@
     <thead><tr><th>Коли</th><th>Сервіс</th><th>Дія</th><th>Причина</th><th>Стан</th><th>Хто</th></tr></thead>
     <tbody>{% for one in steps %}
       <tr><td>{{ one.opened_at|moment }}</td><td>{{ one.service|service }}</td><td>{{ one.get_kind_display }}</td><td>{{ one.get_cause_display }}</td>
-        <td>{% badge one.status one.get_status_display %}{% if one.note %} {{ one.note }}{% endif %}</td><td>{{ one.finished_by|default:"—" }}</td></tr>
+        <td>{% badge one.status one.get_status_display %}{% if one.note %} {{ one.note }}{% endif %}</td><td>{{ names|pick:one.finished_by|default:"—" }}</td></tr>
     {% endfor %}</tbody></table></div>
 </section>
 {% endif %}

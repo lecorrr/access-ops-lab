@@ -9,9 +9,12 @@ from django.contrib import messages
 from django.db.models import Model, Q, QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
+from django.utils.functional import SimpleLazyObject
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from accessops import __version__
+from accessops.registers.models import Person
+from accessops.usecases.base import CONSOLE, RUNNER
 from accessops.usecases.errors import DeskError, NotAllowed, NotFound
 from accessops.web import register
 from accessops.web.door import DeskRequest
@@ -26,8 +29,15 @@ def desk(request: HttpRequest) -> dict[str, Any]:
         "company": register.company(),
         "actor": getattr(request, "actor", None),
         "now": getattr(request, "now", None),
+        "names": SimpleLazyObject(names),
         "version": __version__,
     }
+
+
+def names() -> dict[str, str]:
+    """How a page calls whoever did something. Logins are for the journal and for searching."""
+    people = dict(Person.objects.values_list("login", "full_name"))
+    return {RUNNER.login: "служба", CONSOLE.login: "адміністратор сервера", **people}
 
 
 def act(request: DeskRequest, do: Callable[[], object], said: str, back_to: str) -> HttpResponse:

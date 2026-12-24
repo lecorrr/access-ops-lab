@@ -1,5 +1,7 @@
 """What does not match the register, and what has to be done by hand."""
 
+from datetime import timedelta
+
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -14,6 +16,7 @@ from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_readers
 from accessops.web.forms import UserListForm
 from accessops.web.shown import act, back, text
+from accessops.web.templatetags.desk import day
 
 Kind = Finding.Kind
 # These say that an account should not be there, so they can be settled by closing it.
@@ -38,7 +41,9 @@ WHAT_TO_DO = {
 @require_GET
 def list_findings(request: DeskRequest) -> HttpResponse:
     rows = Finding.objects.select_related("person")
+    until = request.now + timedelta(days=register.company().policy.accept_findings_for_days)
     shown = {
+        "accept_words": f"Прийняти до {day(until)}",
         "open": [
             (finding, WHAT_TO_DO[Kind(finding.kind)], finding.kind in CAN_CLOSE)
             for finding in rows.filter(status=Finding.Status.OPEN).order_by("kind", "opened_at")

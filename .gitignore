@@ -13,3 +13,5 @@ htmlcov/
 dist/
 staticfiles/
 stack/outside/
+stack/hr/people.csv
+stack/saas/

@@ -14,7 +14,7 @@
     <dt>Узяв або взяла</dt><dd>{% if one.taken_by %}{{ one.taken_by.full_name }}, {{ one.taken_at|moment }}{% else %}ще ніхто{% endif %}</dd>
     {% if one.escalated_to %}<dt>Передано</dt><dd>{{ one.escalated_to }}, {{ one.escalated_at|moment }}</dd>{% endif %}
     {% if one.calmed_at %}<dt>Сповіщення зникло</dt><dd>{{ one.calmed_at|moment }}</dd>{% endif %}
-    {% if one.closed_at %}<dt>Що це було</dt><dd>{{ one.what_it_was }} ({{ one.closed_by }}, {{ one.closed_at|moment }})</dd>{% endif %}
+    {% if one.closed_at %}<dt>Що це було</dt><dd>{{ one.what_it_was }} ({{ names|pick:one.closed_by }}, {{ one.closed_at|moment }})</dd>{% endif %}
   </dl>
   {% if actor.is_operator and not one.closed_at and not one.taken_by %}{% button "Взяти собі" "take-incident" one.pk tone="main" %}{% endif %}
 </section>

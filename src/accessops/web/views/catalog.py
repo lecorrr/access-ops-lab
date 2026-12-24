@@ -13,7 +13,6 @@ from accessops.registers.models import (
     Grant,
     Incident,
     KnownAccount,
-    Person,
     SeatCount,
 )
 from accessops.usecases.base import NotFound, service_of
@@ -32,13 +31,7 @@ def services(request: DeskRequest) -> HttpResponse:
     for grant in mine:
         held.setdefault(grant.service, []).append(grant.role)
     rows = [(service, held.get(service.id, [])) for service in company.services]
-    names = dict(
-        Person.objects.filter(
-            login__in={one.owner for one in company.services}
-            | {one.deputy for one in company.services}
-        ).values_list("login", "full_name")
-    )
-    return render(request, "desk/services.html", {"rows": rows, "names": names})
+    return render(request, "desk/services.html", {"rows": rows})
 
 
 @for_people
@@ -48,10 +41,6 @@ def service(request: DeskRequest, service_id: str) -> HttpResponse:
     one = service_of(company, service_id)
     shown = {
         "service": one,
-        "people": {
-            person.login: person
-            for person in Person.objects.filter(login__in=[one.owner, one.deputy])
-        },
         "runbook": register.runbooks()[one.runbook],
         "sees_accounts": may_see_accounts(request.actor, one),
     }

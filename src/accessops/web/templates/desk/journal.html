@@ -9,7 +9,7 @@
     <thead><tr><th>Коли</th><th>Хто</th><th>Дія</th><th>Предмет</th><th>Подробиці</th></tr></thead>
     <tbody>{% for one in page.rows %}
       <tr><td>{{ one.at|moment }}</td><td><a href="?q={{ one.actor|urlencode }}">{{ one.actor }}</a></td><td><code>{{ one.action }}</code></td>
-        <td><a href="?q={{ one.subject|urlencode }}">{{ one.subject }}</a></td><td class="detail">{% for name, value in one.detail|pairs %}{{ name }}: {{ value }}{% if not forloop.last %}; {% endif %}{% endfor %}</td></tr>
+        <td><a href="?q={{ one.subject|urlencode }}">{{ one.subject }}</a></td><td class="detail">{% for name, value in one.detail|pairs %}{{ name }}: {{ value|brief }}{% if not forloop.last %}; {% endif %}{% endfor %}</td></tr>
     {% empty %}<tr><td colspan="5" class="none">Нічого не знайдено.</td></tr>{% endfor %}</tbody></table></div>
   {% if page.older %}<p><a href="?{% if words %}q={{ words|urlencode }}&amp;{% endif %}before={{ page.older|urlencode }}">Давніші</a></p>{% endif %}
 </section>

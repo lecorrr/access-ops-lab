@@ -1,5 +1,6 @@
 """A small web server on this machine whose answers the tests choose."""
 
+import sys
 import threading
 import time
 from collections.abc import Iterator, Mapping
@@ -54,7 +55,13 @@ def site(**answers: Answer | list[Answer]) -> Iterator[Site]:
         def log_message(self, *_: object) -> None:
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    class Server(ThreadingHTTPServer):
+        def handle_error(self, *_: object) -> None:
+            """A client that has given up waiting is what some tests are about."""
+            if not isinstance(sys.exception(), BrokenPipeError):
+                raise
+
+    server = Server(("127.0.0.1", 0), Handler)
     here = Site(f"http://127.0.0.1:{server.server_address[1]}", known)
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()

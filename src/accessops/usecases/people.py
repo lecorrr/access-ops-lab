@@ -5,11 +5,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from django.db import transaction
+from django.db.models import Q
 
 from accessops.company import Company
 from accessops.core.logins import login_for
 from accessops.ports import HrRow
-from accessops.registers.models import Person
+from accessops.registers.models import KnownAccount, Person
 from accessops.usecases.base import (
     DESK_CHANNEL,
     Actor,
@@ -110,6 +111,10 @@ def _join(actor: Actor, company: Company, row: HrRow, now: datetime) -> Person:
         last_day=row.last_day,
         closes_at=_closing_moment(company, row.last_day) if row.last_day else None,
     )
+    # Somebody may have made accounts for them before they were in the table.
+    KnownAccount.objects.filter(
+        Q(login=login) | Q(email__iexact=email), person__isnull=True
+    ).update(person=person)
     record(
         actor, "person.joined", person.login, now,
         position=row.position, department=row.department, start_date=row.start_date.isoformat(),

@@ -21,5 +21,5 @@
 {% if decides %}<p><button>Зберегти</button> <button class="main" name="sign" value="yes">Зберегти й підписати</button>
   <span class="quiet">Після підпису закриється все, що позначено «закрити».</span></p>{% endif %}
 </form>
-{% if review.signed_at %}<p>Підписано: {{ review.signed_by }}, {{ review.signed_at|moment }}.</p>{% endif %}
+{% if review.signed_at %}<p>Підписано: {{ names|pick:review.signed_by }}, {{ review.signed_at|moment }}.</p>{% endif %}
 {% endblock %}

@@ -11,7 +11,7 @@
         <td>{{ state.taken_at|moment }}{% if state.problem %}<br><span class="late">{{ state.problem }}</span>{% endif %}</td>
         <td class="number">{% if state %}{{ state.size_bytes|size }}{% else %}—{% endif %}</td>
         <td>{% if proved_at %}{{ proved_at|moment }}{% else %}<span class="late">ще ніколи</span>{% endif %}</td><td>{{ service.backup.restore_within_minutes }} хв</td>
-        <td>{% if actor.is_operator %}{% button "Зробити копію" "back-up" service.id tone="quiet" %}{% button "Пробно відновити" "drill" service.id tone="quiet" %}{% endif %}</td></tr>
+        <td class="acts">{% if actor.is_operator %}{% button "Зробити копію" "back-up" service.id tone="quiet" %}{% button "Пробно відновити" "drill" service.id tone="quiet" %}{% endif %}</td></tr>
     {% endfor %}</tbody></table></div>
 </section>
 <section class="card">
@@ -20,7 +20,7 @@
     <thead><tr><th>Коли</th><th>Сервіс</th><th>Копія від</th><th>Результат</th><th class="number">Таблиць і файлів</th><th>Хто</th></tr></thead>
     <tbody>{% for one in drills %}
       <tr><td>{{ one.started_at|moment }}</td><td>{{ one.service|service }}</td><td>{{ one.taken_at|moment }}</td>
-        <td>{% badge one.outcome one.get_outcome_display %}{% if one.detail %} {{ one.detail }}{% endif %}</td><td class="number">{{ one.compared }}</td><td>{{ one.done_by }}</td></tr>
+        <td>{% badge one.outcome one.get_outcome_display %}{% if one.detail %} {{ one.detail }}{% endif %}</td><td class="number">{{ one.compared }}</td><td>{{ names|pick:one.done_by }}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Ще не пробували.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 <section class="card">

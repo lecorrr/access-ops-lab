@@ -7,7 +7,7 @@
   <div class="wide"><table>
     <thead><tr><th>Перевірка</th><th>Коли</th><th>Останній результат</th><th>Зроблено</th><th></th></tr></thead>
     <tbody>{% for one, waiting in rows %}
-      <tr><td><a href="{% url 'control' one.control.id %}">{{ one.control.name }}</a><br><span class="quiet">{{ one.control.why }}</span></td><td>{{ one.control.when.text }}</td>
+      <tr><td><a href="{% url 'control' one.control.id %}">{{ one.control.name }}</a><br><span class="quiet">{{ one.control.why }}</span></td><td>{{ one.control.when|timetable }}</td>
         <td>{% if one.last %}{% badge one.last.outcome one.last.get_outcome_display %}<br>{{ one.last.summary }}{% else %}ще не було{% endif %}</td>
         <td>{{ one.done_at|moment }}{% if one.overdue %}<br><span class="late">прострочено</span>{% endif %}</td>
         <td>{% if waiting %}<span class="quiet">виконується</span>{% elif actor.is_operator %}{% button "Запустити зараз" "ask-control" one.control.id tone="quiet" %}{% endif %}</td></tr>

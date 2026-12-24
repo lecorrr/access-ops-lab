@@ -18,7 +18,7 @@
   <div class="wide"><table>
     <thead><tr><th>Сервіс</th><th>Хто підписав</th><th>Коли</th><th class="number">Рядків</th><th class="number">Закрито</th></tr></thead>
     <tbody>{% for one in signed %}
-      <tr><td><a href="{% url 'review' one.pk %}">{{ one.service|service }}, {{ one.period }}</a></td><td>{{ one.signed_by }}</td><td>{{ one.signed_at|moment }}</td>
+      <tr><td><a href="{% url 'review' one.pk %}">{{ one.service|service }}, {{ one.period }}</a></td><td>{{ names|pick:one.signed_by }}</td><td>{{ one.signed_at|moment }}</td>
         <td class="number">{{ one.total }}</td><td class="number">{{ one.closing }}</td></tr>
     {% empty %}<tr><td colspan="5" class="none">Ще жодного.</td></tr>{% endfor %}</tbody></table></div>
 </section>

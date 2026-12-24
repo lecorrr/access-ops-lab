@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from decimal import Decimal
 
 from django.db import transaction
 
@@ -10,7 +11,7 @@ from accessops.company import Company, Service
 from accessops.core.access import Account
 from accessops.core.deadlines import Audience, days_left
 from accessops.core.money import Money
-from accessops.core.seats import SeatAudit, audit, is_idle
+from accessops.core.seats import Plan, SeatAudit, audit, is_idle
 from accessops.ports import CertificateProbe, DomainLookup, OutsideError
 from accessops.registers.models import (
     Deadline,
@@ -170,22 +171,9 @@ def audit_seats(actor: Actor, company: Company, now: datetime) -> list[SeatCount
         if service.plan is None:
             continue
         result = seat_audit(company, service, now)
-        monthly, saving = (
-            amount.to(company.about.currency, company.about.rates)
-            for amount in (result.monthly, result.saving)
-        )
-        counts.append(
-            SeatCount(
-                service=service.id,
-                counted_at=now,
-                bought=service.plan.seats,
-                used=result.used,
-                idle=len(result.idle),
-                monthly=monthly.amount,
-                saving=saving.amount,
-                currency=company.about.currency,
-            )
-        )
+        counts.append(_count(company, service, service.plan.terms, result, now))
+        if result is None:
+            continue
         if result.over:
             text = f"«{service.name}»: {result.used} людей на {service.plan.seats} місць."
             over.append(findings.Seen(Finding.Kind.SEATS_OVER, service.id, service.id, text))
@@ -200,14 +188,34 @@ def audit_seats(actor: Actor, company: Company, now: datetime) -> list[SeatCount
     return counts
 
 
-def seat_audit(company: Company, service: Service, now: datetime) -> SeatAudit:
+def _count(
+    company: Company, service: Service, plan: Plan, result: SeatAudit | None, now: datetime
+) -> SeatCount:
+    currency, rates = company.about.currency, company.about.rates
+    saving = result.saving if result else Money(Decimal(), plan.price.currency)
+    return SeatCount(
+        service=service.id,
+        counted_at=now,
+        bought=plan.seats,
+        used=result.used if result else None,
+        idle=len(result.idle) if result else 0,
+        monthly=plan.monthly().to(currency, rates).amount,
+        saving=saving.to(currency, rates).amount,
+        currency=currency,
+    )
+
+
+def seat_audit(company: Company, service: Service, now: datetime) -> SeatAudit | None:
+    """Who has a seat, or None while nobody has seen the service's own user list.
+
+    What people said they did by hand is not that list: seats that look free may be taken.
+    """
     assert service.plan is not None  # noqa: S101 - callers filter
+    listed = list(KnownAccount.objects.filter(service=service.id))
+    if not any(one.confirmed for one in listed):
+        return None
     robots = {robot.login for robot in service.robots}
-    known = [
-        one
-        for one in KnownAccount.objects.filter(service=service.id, active=True)
-        if one.login not in robots
-    ]
+    known = [one for one in listed if one.active and one.login not in robots]
     accounts = {
         one.external_id: Account(
             one.external_id, one.login, one.email, one.role or None, one.active, one.last_seen
@@ -226,8 +234,7 @@ def seat_audit(company: Company, service: Service, now: datetime) -> SeatAudit:
 
 
 def total(counts: list[SeatCount], company: Company) -> tuple[Money, Money]:
-    zero = Money(company.about.rates["USD"] * 0, company.about.currency)
-    monthly = saving = zero
+    monthly = saving = Money(Decimal(), company.about.currency)
     for count in counts:
         monthly += Money(count.monthly, count.currency)
         saving += Money(count.saving, count.currency)

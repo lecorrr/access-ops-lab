@@ -8,7 +8,7 @@
 <section class="card">
   <header class="head"><h2>{{ run.started_at|moment }}</h2>{% badge run.outcome run.get_outcome_display %}</header>
   <p>{{ run.summary|default:"ще немає результату" }}</p>
-  <p class="quiet">{% if run.slot %}за розкладом{% else %}на прохання {{ run.started_by }}{% endif %}{% if run.attempts > 1 %}, спроба {{ run.attempts }}{% endif %}{% if run.finished_at %}, завершено {{ run.finished_at|moment }}{% endif %}</p>
+  <p class="quiet">{% if run.slot %}за розкладом{% else %}на прохання: {{ names|pick:run.started_by }}{% endif %}{% if run.attempts > 1 %}, спроба {{ run.attempts }}{% endif %}{% if run.finished_at %}, завершено {{ run.finished_at|moment }}{% endif %}</p>
   {% if run.evidence %}<details><summary>Подробиці</summary><pre>{{ run.evidence|pretty }}</pre></details>{% endif %}
 </section>
 {% empty %}<p>Ще не запускали.</p>{% endfor %}

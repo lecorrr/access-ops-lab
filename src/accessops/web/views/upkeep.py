@@ -37,16 +37,17 @@ def costs(request: DeskRequest) -> HttpResponse:
     company = register.company()
     newest = SeatCount.objects.order_by("service", "-counted_at").distinct("service")
     counts = {one.service: one for one in newest}
-    rows = [
-        (service, counts[service.id], upkeep.seat_audit(company, service, request.now).idle)
-        for service in company.services
-        if service.plan is not None and service.id in counts
-    ]
+    rows = []
+    for service in company.services:
+        if service.plan is not None and service.id in counts:
+            seats = upkeep.seat_audit(company, service, request.now)
+            rows.append((service, counts[service.id], seats.idle if seats else ()))
     monthly, saving = upkeep.total([count for _, count, _ in rows], company)
     shown = {
         "rows": rows,
         "monthly": monthly,
         "saving": saving,
+        "unseen": [service.name for service, count, _ in rows if count.used is None],
         "counted_at": max((count.counted_at for _, count, _ in rows), default=None),
         "history": _by_day(),
     }
