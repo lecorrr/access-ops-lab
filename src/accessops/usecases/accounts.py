@@ -23,6 +23,7 @@ from accessops.usecases.base import (
     service_of,
     tell,
 )
+from accessops.usecases.credentials import CLOSING, door_closed
 from accessops.usecases.envelopes import announce, discard, new_password, seal
 from accessops.usecases.grants import explained_roles, wanted_roles
 
@@ -288,9 +289,11 @@ def _log_step(
         service=service.id, role=step.role, cause=step.cause.value,
         **({"problem": problem} if problem else {}),
     )  # fmt: skip
-    if problem or person.has_left(now):
+    if problem:
         return
-    if step.kind in {StepKind.CREATE, StepKind.ENABLE}:
+    if step.kind.value in CLOSING:
+        door_closed(company, service.id, now)
+    elif not person.has_left(now):
         announce(company, service, person, now)
 
 

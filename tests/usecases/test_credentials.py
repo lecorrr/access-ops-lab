@@ -5,10 +5,11 @@ from datetime import date, timedelta
 
 import pytest
 
+from accessops.core.access import Account
 from accessops.fakes import FakePassword, FakeSecrets, FakeTokens
 from accessops.ports import IssuedToken, OutsideError, Refused
-from accessops.registers.models import Finding, Rotation
-from accessops.usecases import credentials, requests
+from accessops.registers.models import AccessStep, ControlRun, Finding, Rotation
+from accessops.usecases import by_hand, credentials, requests
 from accessops.usecases.base import DeskError, NotAllowed, NotFound
 from accessops.usecases.requests import Ask
 from tests.world import DEVELOPER, OPERATOR, OWNER, SECURITY, SELLER, World
@@ -226,6 +227,83 @@ def test_a_credential_is_due_the_day_somebody_who_knew_it_leaves(settled: World)
     )  # fmt: skip
     assert state.due
     assert credentials.explain(state.due) == f"більше не мають доступу, але знають: {SELLER}"
+
+
+def due_in_crm(world: World) -> str:
+    """Why the shared password of the CRM has to change, in words, or nothing."""
+    states = credentials.states(world.company, world.now)
+    due = next(one.due for one in states if one.credential.id == "crm-shared")
+    return credentials.explain(due) if due else ""
+
+
+@pytest.fixture
+def leaver(settled: World) -> World:
+    """The seller has left. Their account in the CRM can only be closed by hand, and is not yet."""
+    list_crm(settled, active=True)
+    replace_crm(settled)
+    settled.change_hr("E7", last_day=date(2026, 12, 23))
+    settled.sync()
+    settled.later(hours=12)
+    settled.bring_up_to_date()
+    by_hand.plan(settled.actor(OPERATOR), settled.company, "crm", settled.now)
+    assert "crm:manager" not in settled.roles(SELLER)
+    return settled
+
+
+def list_crm(world: World, active: bool) -> None:
+    account = Account("m", SELLER, "mariia.prodazh@test.example", "manager", active=active)
+    by_hand.import_list(world.actor(OPERATOR), world.company, "crm", [account], world.now)
+
+
+def close_the_door(world: World) -> None:
+    task = AccessStep.objects.get(service="crm", kind="disable", status="open")
+    by_hand.finish_task(world.actor(OPERATOR), world.company, task.pk, "", world.now)
+
+
+def test_the_locks_change_after_the_door_is_closed_and_not_before(leaver: World) -> None:
+    assert due_in_crm(leaver) == ""
+    ControlRun.objects.filter(control="credentials").delete()
+    leaver.later(hours=1)
+    close_the_door(leaver)
+    assert due_in_crm(leaver) == f"більше не мають доступу, але знають: {SELLER}"
+    assert ControlRun.objects.get(control="credentials").outcome == "asked", "at once"
+
+
+def test_a_password_changed_while_the_door_was_open_changes_again(leaver: World) -> None:
+    replace_crm(leaver)
+    leaver.later(hours=1)
+    close_the_door(leaver)
+    assert SELLER in due_in_crm(leaver)
+
+
+def test_a_door_that_was_closed_only_in_words_does_not_count(leaver: World) -> None:
+    close_the_door(leaver)
+    leaver.later(minutes=5)
+    replace_crm(leaver)
+    leaver.later(days=1)
+    list_crm(leaver, active=True)  # and there they are
+    leaver.later(hours=1)
+    close_the_door(leaver)
+    assert SELLER in due_in_crm(leaver), "they could read what was new yesterday"
+
+
+def test_a_door_that_a_list_shows_closed_counts_as_well(leaver: World) -> None:
+    replace_crm(leaver)
+    ControlRun.objects.filter(control="credentials").delete()
+    leaver.later(hours=1)
+    list_crm(leaver, active=False)
+    assert SELLER in due_in_crm(leaver)
+    assert ControlRun.objects.filter(control="credentials", outcome="asked").exists()
+
+
+def test_the_desk_looks_at_the_passwords_after_it_closed_a_door_itself(settled: World) -> None:
+    ControlRun.objects.filter(control="credentials").delete()
+    settled.change_hr("E5", last_day=date(2026, 12, 23))
+    settled.sync()
+    settled.later(hours=12)
+    settled.bring_up_to_date()
+    assert settled.reconcile("code").done
+    assert ControlRun.objects.filter(control="credentials", outcome="asked").exists()
 
 
 def test_temporary_admin_rights_that_ran_out_make_the_password_due(settled: World) -> None:

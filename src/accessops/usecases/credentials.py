@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Exists, Max, OuterRef, Q, Subquery
 
 from accessops.company import BY_HAND, Company, Credential
+from accessops.core.access import StepKind
 from accessops.core.rotation import Held, RotationDue, Why, rotation_due
 from accessops.ports import (
     Outside,
@@ -18,9 +19,10 @@ from accessops.ports import (
     SecretStore,
     TokenIssuer,
 )
-from accessops.registers.models import Finding, Grant, Rotation
+from accessops.registers.models import AccessStep, Finding, Grant, KnownAccount, Rotation
 from accessops.usecases import findings
 from accessops.usecases.base import (
+    RUNNER,
     Actor,
     DeskError,
     NotAllowed,
@@ -30,8 +32,12 @@ from accessops.usecases.base import (
     record,
     tell_all,
 )
+from accessops.usecases.controls import ask_to_run
 
 log = logging.getLogger(__name__)
+
+# What takes a role away from somebody.
+CLOSING = (StepKind.DISABLE.value, StepKind.SET_ROLE.value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,14 +67,44 @@ def states(company: Company, now: datetime) -> list[State]:
 
 
 def _who_knew(credential: Credential) -> list[Held]:
-    """Everyone who ever held a role that opens this credential, from the access register."""
+    """Everyone who ever held a role that opens this credential, and until when they could look.
+
+    The register ends an access at the agreed moment, and the door closes with the account. Where
+    a person does that by hand it is later, and until then they can read a new value as well.
+    """
     opens = Q(pk__in=[])
     for access in credential.known_to:
         opens |= Q(service=access.service, role=access.role)
+    theirs = {"person": OuterRef("person"), "service": OuterRef("service")}
+    closings = AccessStep.objects.filter(
+        **theirs,
+        kind__in=CLOSING,
+        # Dropped: a list showed the account closed before anybody said that they had done it.
+        status__in=(AccessStep.Status.DONE, AccessStep.Status.DROPPED),
+    )
+    grants = Grant.objects.filter(opens).select_related("person")
+    history = grants.annotate(
+        inside=Exists(KnownAccount.objects.filter(**theirs, role=OuterRef("role"), active=True)),
+        # The last one: an earlier one may have been closed in words only.
+        let_out_at=Subquery(closings.order_by("-finished_at").values("finished_at")[:1]),
+    )
     return [
-        Held(grant.person.login, grant.opened_at, grant.closed_at or grant.expires_at)
-        for grant in Grant.objects.filter(opens).select_related("person")
+        Held(one.person.login, one.opened_at, _until(one, one.inside, one.let_out_at))
+        for one in history
     ]
+
+
+def _until(grant: Grant, inside: bool, let_out_at: datetime | None) -> datetime | None:
+    agreed = grant.closed_at or grant.expires_at
+    if agreed is None or inside:
+        return None
+    return max(agreed, let_out_at) if let_out_at else agreed
+
+
+def door_closed(company: Company, service_id: str, now: datetime) -> None:
+    """Somebody can no longer enter this service: see at once which passwords they knew from it."""
+    if any(access.service == service_id for one in company.credentials for access in one.known_to):
+        ask_to_run(RUNNER, company, "credentials", now)
 
 
 def explain(due: RotationDue) -> str:

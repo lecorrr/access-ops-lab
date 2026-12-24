@@ -23,6 +23,7 @@ from accessops.usecases.base import (
     tell,
 )
 from accessops.usecases.controls import ask_to_run
+from accessops.usecases.credentials import CLOSING, door_closed
 from accessops.usecases.grants import bring_up_to_date
 
 
@@ -53,7 +54,7 @@ def plan(actor: Actor, company: Company, service_id: str, now: datetime) -> Outc
                 task.role = step.role or ""
                 task.save(update_fields=["role"])
         for task in waiting.values():
-            _finish(task, AccessStep.Status.DROPPED, actor, "більше не потрібно", now)
+            _finish(company, task, AccessStep.Status.DROPPED, actor, "більше не потрібно", now)
     outcome.waiting = len(comparison.steps)
     return outcome
 
@@ -79,7 +80,9 @@ def _open_task(actor: Actor, service: Service, person: Person, step: Step, now: 
     )  # fmt: skip
 
 
-def _finish(task: AccessStep, status: str, actor: Actor, note: str, now: datetime) -> None:
+def _finish(
+    company: Company, task: AccessStep, status: str, actor: Actor, note: str, now: datetime
+) -> None:
     task.status = status
     task.finished_at = now
     task.finished_by = actor.login
@@ -89,6 +92,8 @@ def _finish(task: AccessStep, status: str, actor: Actor, note: str, now: datetim
         actor, f"task.{status}", task.person.login, now,
         service=task.service, kind=task.kind, role=task.role,
     )  # fmt: skip
+    if task.kind in CLOSING:
+        door_closed(company, task.service, now)
 
 
 @transaction.atomic
@@ -132,7 +137,7 @@ def finish_task(
         account.confirmed = False
         account.checked_at = now
         account.save(update_fields=["role", "active", "confirmed", "checked_at"])
-    _finish(task, AccessStep.Status.DONE, actor, note.strip(), now)
+    _finish(company, task, AccessStep.Status.DONE, actor, note.strip(), now)
     return task
 
 

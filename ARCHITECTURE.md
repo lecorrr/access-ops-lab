@@ -1,155 +1,265 @@
 # Architecture
 
-`access-ops-lab` is the access and service desk of an invented product company, Дзвін
-(`dzvin.example`), on real self-hosted services. It answers five questions a company of forty
-people usually answers from memory: who has access to what and who agreed to it, what it costs,
-what runs out next, who still knows which password, and whether the backup restores.
+`access-ops-lab` is the access and service desk of an invented product company, together with the
+real services it looks after. At any moment it can say who has access to what and who agreed to it,
+what that costs, what runs out next, who still knows which password, and whether last night's backup
+can be restored.
 
-Size: about 8,000 lines of Python in one package, one image with two targets, thirteen
-third-party containers.
+About 12,000 lines of Python, no JavaScript, one database. It is built for one server and a company
+of tens to a few hundred people.
 
-## Overview
+## The whole of it
 
+```mermaid
+flowchart LR
+  everybody([the whole company]) --> web
+  admin([an administrator<br>on the server]) -. console .-> runner
+
+  subgraph desk [the desk]
+    web[web<br>the pages]
+    runner[runner<br>does the work]
+    db[(registers<br>PostgreSQL)]
+    web --- db
+    runner --- db
+  end
+
+  web -- who is this --> keycloak[Keycloak]
+  web -- first passwords, once --> openbao[OpenBao]
+  runner -- passwords of services --> openbao
+  runner -- accounts --> services[Keycloak, Gitea,<br>Mattermost, Grafana]
+  runner -- encrypted copies --> copies[(backup server<br>append-only)]
+  runner -- trial restores --> scratch[(throwaway<br>database)]
+  runner -- certificates, domains --> outside([the outside])
+
+  prometheus[Prometheus] --> alertmanager[Alertmanager]
+  prometheus -. watches .-> desk
+  alertmanager -- alerts --> web
+  alertmanager -- alerts about the desk itself --> services
 ```
- HR table ──────────┐                                   ┌──> Keycloak   (sign-in, groups)
- company/*.yaml ────┤                                   ├──> Gitea
-   (approved,       v                                   ├──> Mattermost (accounts, notices)
-    in git)      use cases ──> registers (PostgreSQL)   ├──> Grafana
-                    ^  │                                ├──> OpenBao    (every secret)
-  browser ──> web ──┘  └──────── connectors ────────────┼──> restic ──> append-only server
-  Alertmanager ─> hook          (one per external thing)├──> a scratch PostgreSQL for drills
-  runner ── timetable                                   └──> TLS endpoints, RDAP
-```
 
-`web` serves people and the alert hook. `runner` does everything that has a timetable. They are
-one code base started with different commands; only the runner's image has the backup tools.
+`docker compose` runs 16 containers: PostgreSQL, Keycloak, Gitea, Mattermost, Grafana, OpenBao, the
+backup server, the throwaway database, a stand-in for the outside world (two sites with certificates
+and a domain registry), Prometheus, Alertmanager, two exporters, and the desk's own three: `migrate`
+(runs once per deploy), `runner` and `web`.
 
-## Two sources of truth, and what belongs to each
+## The ideas behind it
 
-- **What was agreed** is in git, in `company/`: services with owners, prices and roles, which
-  position gets which access, which credentials exist and where they are kept, what is checked
-  and when. It changes by pull request, so every change has an author, a date and a review.
-- **What happened** is in PostgreSQL: grants, requests, decisions, rotations, drills, incidents,
-  and a journal that the application may add to but not change.
+**What was agreed lives in git, what happened lives in the database.** Services, owners, roles, prices,
+standards per position, deadlines and duties are YAML in `company/`, changed by a reviewed commit. People,
+grants, approvals, results and the journal are rows. Neither copies the other, so they cannot disagree.
+Both `company/` and the runbooks are part of the image: a change in them is a deploy.
 
-Rows refer to services by their id in `company/`. `accessops check` fails when an open row
-points at something that is no longer there.
+**The desk compares, it does not remember to do things.** Every half hour it works out which accounts
+should exist and compares that with the ones that do. A step that failed, a password changed behind its
+back, an account made by hand: all of it shows up as a difference, with no special case for any of it.
+
+**A service without an API is not a second-class one.** What the desk would do itself becomes a task for
+a person, with the clicks written beside it. The person's word is believed until the next exported user
+list, and then the list is.
+
+**The pages hold no keys.** The whole company can reach the web process, so it has no credential of any
+service. It writes an order into a table; the runner, which nobody can reach, carries it out.
+
+**Nothing large happens without a person.** More closures at once than the policy allows, or an HR table
+from which many people vanished, stop and wait: a broken export looks the same as a mass dismissal. The
+desk takes copies and tries them out, but never overwrites anything live. That is done by a person with
+`scripts/restore.sh`, which keeps the state it replaces.
+
+**Every duty leaves a result.** The twelve controls in `company/controls.yaml` run by their timetable, and
+each run is a row with an outcome and its evidence. One that did not happen is an alert, because silence
+looks the same as success.
+
+**The desk and the monitoring watch each other.** Prometheus watches the desk. An alert that always fires
+reaches the desk every five minutes, and when it stops, the desk opens an incident. Alerts about the desk
+itself also go straight to the chat.
 
 ## Modules
 
-| Module | Owns | May use |
+Everything is in `src/accessops`. A layer uses only the ones below it, and `make check` fails when that
+is not so (import-linter, `pyproject.toml`).
+
+| Module | Owns | Knows nothing of |
 |---|---|---|
-| `core` | the rules: who should have what, whose approval is needed, working hours, when a check or a reminder is due, what a rotation or a drill proves | nothing |
-| `company` | reading `company/*.yaml` into checked objects; unknown keys and dangling names are errors | `core` |
-| `ports` | the contracts between use cases and the outside | `core` |
-| `connectors` | one file per external thing; its quirks stay there | `ports`, `core` |
-| `fakes` | an in-memory twin of each connector, held to the same contract tests | `ports`, `core` |
-| `registers` | the tables, their constraints and migrations | `core` |
-| `usecases` | everything the desk does; each checks who is asking | `registers`, `company`, `ports`, `core` |
-| `wiring` | builds connectors from settings and secrets | everything below |
-| `web`, `runner`, `cli` | entry points: parse, call a use case, show the result | `wiring`, `usecases` |
+| `cli` | the commands inside the containers | |
+| `web` | pages, forms, sign-in, the door, the alert hook | the services, their credentials |
+| `runner` | three loops and the numbers for Prometheus | HTTP requests |
+| `wiring` | builds the adapters from the settings; the only place that does | |
+| `settings` | reads the environment, names what is missing | |
+| `usecases` | what the desk can do, one transaction at a time | HTTP, SQL drivers, subprocesses |
+| `connectors` | one file per outside thing: Keycloak, Gitea, Mattermost, Grafana, OpenBao, restic, PostgreSQL, certificates, RDAP, CSV | each other |
+| `fakes` | the same promises, in memory | |
+| `registers` | tables, constraints, migrations | |
+| `company` | loads and checks `company/` and the runbooks | the database |
+| `ports` | what the use cases need from the outside, and how it may fail | |
+| `core` | the rules: access, approvals, rotation, deadlines, seats, timetables, triage, money | files, network, database, clock |
 
-Connectors do not know about each other, and use cases never import one. `import-linter` holds
-the table; CI fails when an import breaks it.
+`core` takes time and data as arguments. Its tests run in two far-apart time zones.
 
-## How access works
+### The runner's loops
 
-A **grant** is one row: this person may have this role on this service, because of the standard
-for their position or because of an approved request, until a date or without one. Several can be
-open at once. The role a person should have is the highest one among their open grants, so when
-fourteen days of admin rights run out, the everyday role is simply what is left.
-
-`reconcile` compares that with the accounts a service really has:
-
-| The register says | The service has | What happens |
+| Loop | Every | Does |
 |---|---|---|
-| access | no account | create it; the first password goes into a one-time envelope |
-| access | a disabled account | enable it |
-| a lower or higher role | an active account | set the role |
-| a person who left | an active account | disable it, end sessions, revoke personal tokens |
-| a grant that has closed | an active account | the same |
-| nothing, for someone who works here | an active account | a finding: a person decides |
-| – | an account of nobody we know | a finding: a person decides |
+| `messages` | 5 s | delivers messages, escalates incidents nobody took, notices silent monitoring |
+| `orders` | 2 s | what operators asked for on the pages |
+| `duties` | 15 s | the controls that are due |
 
-Three rules keep the automation from doing damage:
+They are separate, so a long backup delays neither an alert nor an order. A loop that dies or hangs stops
+the process, and its age is a metric. Work that a restart broke off is reported as broken off and is never
+silently repeated.
 
-- It never deletes, and it never closes an account it cannot explain. That is a finding.
-- It stops before closing more accounts at once than `policy.yaml` allows. An empty HR export
-  must not send the whole company home.
-- Services without an API get a task for a person instead of a call. What that person did is
-  checked against the user list exported from the service.
+### Messages
 
-## Secrets
+They are rows first and posts later, so a crash loses none; after one, a message may arrive twice. What
+waits for one reader goes out as one post. When the chat is down nothing is given up: all of it goes out
+when the chat is back.
 
-The desk's own passwords and tokens live in OpenBao, and the registers only know the path.
-`docs/uk/secrets.md` lists where each one is used.
+## The main paths
 
-A **rotation** survives being killed at any point, because the new password is stored before the
-service learns it:
+**Somebody joins.** HR table → `people` control (hourly) → person. On the working day before the first one:
+grants by the standard of the position → `access` control → accounts, each with a random first password
+sealed in OpenBao. The password for signing in is opened by an operator and told in person, because the
+newcomer cannot open anything yet; Keycloak makes them replace it and add a second factor. The others
+they open themselves, once.
 
-```
-store {current, pending} -> change it at the service -> does the new one work?
-   -> store {current: new} -> is the old one refused?
-```
+**Somebody leaves.** Last day at 18:00, or at once with a button: grants close → accounts are disabled,
+sessions and tokens end → tasks for the services without an API → once a door is closed, the passwords the
+person knew from behind it are replaced, or their owners are told to. In that order: until the server or
+OpenBao has let them go, they could read the new ones as well.
 
-After a crash the next run finds `pending` and tries it first. Where the service makes up the
-token itself (Mattermost), the new one is stored before the old one is revoked, and tokens that
-nobody stored are revoked at the end.
+**Somebody asks.** Request → owner of the service, and security for administrator roles → a grant with an
+end date → account or role. Nobody decides on their own request, also not through a second hat.
 
-Who knows a shared credential is not typed in by hand. It follows from the access history:
-anyone who held the role that opens it since the last rotation. When one of them leaves, the
-credential is due that day.
+**A password changes.** New value written to OpenBao as `next` → set in the service → signed in with →
+the old one tried and refused → `next` becomes `current`. A run that breaks off anywhere is picked up from
+what OpenBao remembers. The register says which passwords change this way and which need a person.
 
-A **first password** is written to OpenBao with a 24-hour life and read once, by its owner,
-after signing in. The database row is locked and marked before the password is fetched, so two
-simultaneous clicks show it once.
+**A copy is taken and proven.** Row counts and checksums are taken together with the dump → restic, encrypted,
+over an append-only connection → every morning age, size and a seventh of the stored data are checked →
+every Wednesday one service is restored into the throwaway database and compared table by table.
 
-## Backups
+**Something breaks.** Prometheus → Alertmanager → hook → incident with the first step, the runbook, the last
+time it happened and the time to answer by. Nobody takes it in time, or it is critical at night: the
+engineer on call is told.
 
-`pg_dump` and the row count of every table are taken in one database snapshot, and both go into
-the same encrypted restic snapshot. A drill restores it into a separate, throwaway PostgreSQL
-and compares every table with those counts. The drill's account cannot reach the real server.
-The backup server only accepts additions, so whoever takes over the desk still cannot erase the
-backups.
+## Decisions and their price
 
-## Controls
+| Decision | Why | Price |
+|---|---|---|
+| Server-rendered pages, no JavaScript | nothing to build, a Content-Security-Policy of `default-src 'none'` | a page reloads after every action |
+| PostgreSQL is also the queue | one thing to run, to back up and to understand; `FOR UPDATE SKIP LOCKED` | polling every few seconds |
+| The desk has no passwords | Keycloak already does second factors, lockout and sessions | with Keycloak down only the console works |
+| Rights need both the group in the token and an open grant | a grant that ran out ends the rights at once, whatever Keycloak still says | two places to look when somebody cannot enter |
+| Copies can only be added over the network | whoever takes over the runner cannot delete them | old ones are removed on the backup server's own disk |
+| No attachments in the chat | they would lie in a volume that nobody copies | people use the shared drive |
+| Taking away a second factor is not a button | whoever can do it can become anybody; it needs two people and the emergency account | slower on the day a phone is lost |
+| A new password is written down before it is set | a run that broke off can be finished | for a moment two values exist, and the old one is refused only at the end |
 
-A regular duty is a **control**: a name, a timetable and a use case, listed in
-`company/controls.yaml`. Each run leaves a row with its slot, result and evidence. A control
-claims its slot with a unique constraint, so two runners cannot do the same work. After a
-stoppage the latest missed slot runs once. A control that did not run is an alert of its own,
-raised by Prometheus and not by the runner that failed to run it.
+## Security
 
-## Threat model
+### Who and what
 
-**What are we working on?** A service that can create, raise and close accounts in every other
-service, and that knows where the secrets are.
+| Boundary | What crosses it | Guard |
+|---|---|---|
+| browser → `web` | everything people do | sign-in by Keycloak, the door, CSRF tokens |
+| Alertmanager → `web` | alerts | a bearer token, a schema, 256 KB at most |
+| `web` → registers | reads and writes | a role that cannot change tables or rewrite the journal |
+| `runner` → services | accounts, dumps | one account per service, passwords in OpenBao, timeouts |
+| HR and user lists → desk | CSV | parsed once, refused as a whole, never a partial import |
+| administrator → server | everything | a personal key; `scripts/server-access.sh` |
 
-**What can go wrong, and what is done about it?**
+**The door** (`web/door.py`) is one middleware with four rules: anyone, whoever works here, readers
+(auditors and operators), operators. A view without a rule is closed. What somebody may do to one request,
+review or incident is decided in the use case, because the same action can also come from the console. A
+test walks over every address with every role.
+
+**OpenBao** knows two processes and two kinds of people. The runner reads the passwords of services and
+writes envelopes, which it cannot read back. The web process opens envelopes and sees nothing else.
+Keepers read passwords for a quarter of an hour at a time when the desk is down, and the log says who read
+what. The emergency account lets keepers in and out and reads nothing itself.
+
+**Sessions** last ten hours at most, and every fifteen minutes Keycloak is asked again without the person
+noticing. The library that signs people in does not check whom a token was issued by or for, and recognises
+people by email; `web/sign_in.py` closes both.
+
+**Networks** are split by what has to talk to what: `web` reaches the registers, Keycloak, OpenBao and
+nothing else of the company's; the backup server is reachable by the runner only.
+
+### What can go wrong
 
 | Threat | Answer |
 |---|---|
-| Someone approves their own request | refused in the use case and by a `CHECK` in the database; admin roles need two different people |
-| An employee opens another person's request or envelope by id | the query includes the person; the answer is 404 |
-| A new page is added without a rule | every route is closed until it names who may open it; a test walks all routes |
-| A forged alert opens incidents | the hook takes a bearer token, compared in constant time |
-| A stolen database dump | holds no password, token or envelope content; paths only |
-| The application rewrites history | its database role has no `UPDATE` or `DELETE` on the journal, and a trigger refuses them for everyone |
-| The desk's own accounts are too strong | Keycloak: may manage users, not clients or the realm. Gitea and Grafana offer no such split, so their accounts are full administrators, rotated every 30 days |
-| A leaver keeps a session or a token | closing ends sessions and revokes personal tokens; the desk checks `has_left` on every request |
-| A table exported to Excel runs a formula | cells that start like a formula are written as text |
+| Somebody approves their own access | a rule in `core/approvals.py`; a constraint in the table |
+| Two approvals by one person with two hats | the same |
+| Somebody keeps access after leaving | comparison every half hour; sessions and tokens end with the account; the passwords they knew change |
+| An account appears behind the desk's back | a finding the same half hour; it is named, not deleted |
+| A broken export closes everybody | limits per run, a person confirms |
+| A first password is read by a stranger | opened once, by its owner; a second look finds nothing and is a reason to ask |
+| The web process is taken over | it holds no key of a service, and cannot read OpenBao beyond envelopes; see the risks below |
+| Copies are deleted by an intruder | append-only server; the key is also kept off the server |
+| A copy that cannot be restored | restored weekly and compared |
+| Monitoring dies quietly | the desk notices the silence |
+| Somebody guesses passwords | Keycloak locks the account for a while; an alert at 30 failures in ten minutes |
+| Who changed this? | a journal that the desk's own database role cannot change |
+| A poisoned dependency | installed from the lock with hashes, `pip-audit`, images pinned by digest, actions by commit |
 
-**Accepted:** the lab talks plain HTTP between containers and publishes ports on loopback only.
-Keycloak, Gitea and OpenBao administrators can bypass the desk; the drift check shows it
-afterwards.
+### Risks that remain, on purpose or for now
 
-## Adding things
+- Whoever takes over the web process can write into the tables what an operator can: orders, approvals.
+  The journal keeps it, but does not prevent it. It can also reach Alertmanager, which has no sign-in, and
+  silence it.
+- Membership in the group `docker` is root. Whoever may sign in to the server can read `.env`, and with it
+  everything else. This is why the server is in the register, why its list is short, and why one command
+  changes all of it (`stack/new_secrets.py`).
+- The backup server stands on the same machine. It is a separate container with a separate volume, not a
+  separate fire. In a real company it goes elsewhere; only an address changes.
+- Nobody outside watches the whole server. If it goes down, nothing here can say so.
+- When Mattermost is down, alerts are on the pages and in Prometheus only.
+- Keycloak and Grafana lock an account after repeated mistakes, so a stranger who knows a login can lock its
+  owner out for minutes, the desk's own account in Grafana included.
+- Gitea cannot end the web session of one person. A closed account is refused at once, but an old session
+  comes back to life if the account is opened again within a day. The runbook says what to do.
+- `/oidc/callback/?error=x` signs a person out. A nuisance, not a hole.
+- The desk trusts Keycloak that the second factor was asked for.
+- node-exporter sees the host's files, read-only.
+- TLS ends at a proxy that is not part of the lab: on `localhost` there is none. With `DESK_URL` on
+  https the cookies become `Secure` and HSTS is sent. Django's `check --deploy` still warns about the
+  redirect to HTTPS and the preload list; both belong to that proxy.
 
-- **A service without an API:** a file in `company/services/` with `connector: by-hand`, and a
-  runbook. No code.
-- **A service with an API:** the same file, one module in `connectors/`, one line in `wiring`,
-  its fake, and its name in the contract tests.
-- **An HR system** (HURMA, for example): one module with `rows()`. The lab reads a table export,
-  because the response format of HURMA's API is not published and there was no account to record
-  it from.
-- **A regular check:** a use case that returns a `Result`, and an entry in `controls.yaml`.
+Where each secret is used is in [docs/uk/runbooks/secrets.md](docs/uk/runbooks/secrets.md), and a test
+compares that list with `compose.yaml`.
+
+## How it is tested
+
+| What | How |
+|---|---|
+| Rules | plain tests, and Hypothesis for what must always hold |
+| Tables | every named constraint is broken once, and a test fails when one has no such test |
+| Use cases | on a real PostgreSQL, with the fakes |
+| Fakes | the same promises as the real services: `tests/contracts` runs against both |
+| Real services | `make test-stack`, in the running lab |
+| Pages | every address with every role; the number of queries does not grow with the rows |
+| Alerts | every rule with a case where it fires and one where it does not |
+| Instructions | every link leads somewhere, every command exists |
+| The whole | `make day` plays a working day in a real browser: twelve scenes, from a newcomer to a drill |
+
+What cannot be tested here is in the [README](README.md#what-was-not-tested).
+
+## Changing it
+
+**Another service, by hand.** A file in `company/services`, a runbook, a line in the standards. No code.
+
+**Another service, with an API.** A file in `connectors` that keeps the promises of `ServiceConnector`, a line
+in `wiring.py`, its name in `company/models.py`, and a class in `tests/contracts` that runs the shared
+promises against it. Look at `connectors/grafana.py` first, it is the shortest.
+
+**The HR system by API instead of a file.** Another `HrTable` in `connectors`: one method that returns rows.
+There is none for a real HR system yet, because no answer of one was at hand, and a connector built on a
+guess only hides the guess.
+
+**Another duty.** A function in `usecases`, a line in `usecases/duties.py`, an entry in `company/controls.yaml`.
+
+**A table.** Only by a new migration, and in steps: add, fill, switch, and drop in a later release. The
+previous version has to work with the new tables, or `make rollback` is only a word.
+
+**An alert.** The rule in `stack/prometheus/rules` with `summary` and `first_step`, and two cases in
+`stack/prometheus/tests`.
