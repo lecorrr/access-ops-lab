@@ -10,6 +10,9 @@ COMPOSE = docker compose
 # What the bootstrap has to find running before the desk itself can start.
 SERVICES = postgres keycloak gitea mattermost grafana openbao backup-server scratch-db outside
 PAGE = docs/uk/register.md
+# The real register with the settings of the tests: reading it takes no service and no secret.
+READER = DESK_COMPANY_DIR=company DESK_RUNBOOKS_DIR=docs/uk/runbooks \
+	DJANGO_SETTINGS_MODULE=tests.settings PYTHONPATH=. uv run accessops
 VERSION ?= $(shell git describe --tags --always --dirty)
 WHO ?= artur.zinchenko
 
@@ -51,9 +54,8 @@ check: test-db
 	uv run coverage run -m pytest --numprocesses auto
 	uv run coverage combine --quiet
 	uv run coverage report
-	DESK_COMPANY_DIR=company DESK_RUNBOOKS_DIR=docs/uk/runbooks \
-		DJANGO_SETTINGS_MODULE=tests.settings uv run accessops check
-	DJANGO_SETTINGS_MODULE=tests.settings uv run accessops docs $(PAGE) --check
+	$(READER) check
+	$(READER) docs $(PAGE) --check
 
 test: test-db
 	uv run pytest --numprocesses auto
@@ -65,7 +67,7 @@ ifndef CI
 endif
 
 docs:
-	@DESK_COMPANY_DIR=company DJANGO_SETTINGS_MODULE=tests.settings uv run accessops docs $(PAGE)
+	@$(READER) docs $(PAGE)
 
 audit:
 	uv export --locked --quiet --no-emit-project --all-groups --output-file .requirements.audit
