@@ -11,30 +11,22 @@ of tens to a few hundred people.
 ## The whole of it
 
 ```mermaid
-flowchart LR
-  everybody([the whole company]) --> web
-  admin([an administrator<br>on the server]) -. console .-> runner
+flowchart TB
+  company([the whole company]) --> web
+  monitoring[Prometheus,<br>Alertmanager] -- alerts --> web
 
   subgraph desk [the desk]
-    web[web<br>the pages]
-    runner[runner<br>does the work]
-    db[(registers<br>PostgreSQL)]
-    web --- db
-    runner --- db
+    direction LR
+    web[web<br>the pages, no keys] --- db[(registers,<br>PostgreSQL)] --- runner[runner<br>does the work]
   end
 
-  web -- who is this --> keycloak[Keycloak]
-  web -- first passwords, once --> openbao[OpenBao]
-  runner -- passwords of services --> openbao
+  web -- sign-in --> keycloak[Keycloak]
+  web -- first<br>passwords --> openbao[OpenBao]
+  runner -- its own<br>passwords --> openbao
   runner -- accounts --> services[Keycloak, Gitea,<br>Mattermost, Grafana]
-  runner -- encrypted copies --> copies[(backup server<br>append-only)]
-  runner -- trial restores --> scratch[(throwaway<br>database)]
-  runner -- certificates, domains --> outside([the outside])
-
-  prometheus[Prometheus] --> alertmanager[Alertmanager]
-  prometheus -. watches .-> desk
-  alertmanager -- alerts --> web
-  alertmanager -- alerts about the desk itself --> services
+  runner -- encrypted<br>copies --> copies[(backup server,<br>append-only)]
+  runner -- trial<br>restores --> scratch[(throwaway<br>database)]
+  runner -- dates --> outside([certificates,<br>domain registry])
 ```
 
 `docker compose` runs 16 containers: PostgreSQL, Keycloak, Gitea, Mattermost, Grafana, OpenBao, the

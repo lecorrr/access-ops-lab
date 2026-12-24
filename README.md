@@ -26,7 +26,7 @@ against what is really there, and leaves a record.
 | A service has no API | An operator does it by hand and says so. The next exported user list proves it, or shows that it is not true |
 | A new quarter begins | The owner of each service goes through the list: keep or close. What was decided stays on record for an auditor |
 | The first of the month | Paid seats are compared with the people who need them and the ones who have not signed in for 45 days. The page shows what can be saved |
-| Something runs out | Subscriptions, domains (read from the registry) and certificates (read from the server itself) remind their owner 30, 14 and 7 days ahead, then the deputy, then everybody |
+| Something runs out | Subscriptions, domains (read from the registry) and certificates (read from the server itself) remind their owner from 30 days ahead, the deputy from 7, and everybody on the last day |
 | A password gets old | The desk replaces it and proves that the new one works and the old one is refused. Killed half-way, the next run finishes it. What only a person can change, the owner is asked to |
 | Every night | Five databases and the repositories are copied, encrypted, to a server that accepts copies and deletes none. In the morning their age, size and content are checked |
 | Every Wednesday | One service is restored into a throwaway database and compared table by table |

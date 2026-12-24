@@ -9,15 +9,18 @@ import pytest
 import yaml
 
 from accessops import cli
-from accessops.company import load
+from accessops.company import load, markdown
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNBOOKS = sorted((ROOT / "docs/uk/runbooks").glob("*.md"))
+DOCUMENTS = [ROOT / name for name in ("README.md", "README.uk.md", "ARCHITECTURE.md")]
 SERVICES = set(yaml.safe_load((ROOT / "compose.yaml").read_text())["services"])
 TARGETS = set(re.findall(r"^([a-z-]+):", (ROOT / "Makefile").read_text(), re.MULTILINE))
 COMPANY = load(ROOT / "company")
 
 BLOCK = re.compile(r"^( *)```bash\n(.*?)^\1```$", re.MULTILINE | re.DOTALL)
+IN_A_SENTENCE = re.compile(r"`((?:make|scripts/|uv run|docker compose) ?[^`]+)`")
+PICTURE = re.compile(r"!\[[^\]]+\]\(([^)]+)\)")
 # What every server has. Anything else in an instruction is ours, and is looked up below.
 OF_THE_SYSTEM = {
     "cat", "cp", "curl", "date", "df", "du", "echo", "free", "git", "grep", "journalctl", "nano",
@@ -27,8 +30,11 @@ TAKE_A_VALUE = {"--tail", "--since", "--timeout", "--wait-timeout", "--format", 
 
 
 def commands() -> Iterator[tuple[str, str]]:
-    for path in RUNBOOKS:
-        for _, block in BLOCK.findall(path.read_text()):
+    for path in RUNBOOKS + DOCUMENTS:
+        text = path.read_text()
+        for command in IN_A_SENTENCE.findall(text):
+            yield path.stem, " ".join(command.split())
+        for _, block in BLOCK.findall(text):
             for line in block.replace("\\\n", " ").splitlines():
                 for part in re.split(r"\s(?:\||&&)\s", line.strip()):
                     if part and not part.startswith("#"):
@@ -66,6 +72,18 @@ def test_a_command_in_an_instruction_exists(runbook: str, command: str) -> None:
 )
 def test_a_command_that_does_not_exist_is_noticed(command: str) -> None:
     assert wrong_with(shlex.split(command))
+
+
+@pytest.mark.parametrize("document", DOCUMENTS, ids=lambda path: path.name)
+def test_a_link_in_a_document_leads_somewhere(document: Path) -> None:
+    text = document.read_text()
+    links = [link.address for link in markdown.links(text) if not link.is_elsewhere]
+    for address in links + PICTURE.findall(text):
+        file, _, section = address.partition("#")
+        target = ROOT / file if file else document
+        assert target.exists(), address
+        assert not section or section in markdown.sections(target.read_text()), address
+    assert links
 
 
 def wrong_with(words: list[str]) -> str:
