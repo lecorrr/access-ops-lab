@@ -4,6 +4,7 @@ import secrets
 from datetime import datetime, timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 
 from accessops.company import Company, Service
 from accessops.ports import EnvelopeStore, NotThere, OutsideError
@@ -20,6 +21,8 @@ from accessops.usecases.base import (
     service_of,
     tell,
 )
+
+FIRST_TO_START = ("person__start_date", "person__full_name")
 
 
 def new_password() -> str:
@@ -76,15 +79,15 @@ def waiting_for(actor: Actor, now: datetime) -> list[Envelope]:
     )
 
 
-def to_hand_over(actor: Actor, company: Company, now: datetime) -> list[Envelope]:
+def to_hand_over(actor: Actor, company: Company, now: datetime) -> QuerySet[Envelope]:
     """Sign-in passwords of people who cannot sign in yet, whoever starts first on top."""
     need_operator(actor)
-    return list(
+    return (
         Envelope.objects.filter(
             service=company.about.sign_in, opened_at__isnull=True, expires_at__gt=now
         )
         .select_related("person")
-        .order_by("person__start_date", "person__full_name", "id")
+        .order_by(*FIRST_TO_START, "id")
     )
 
 

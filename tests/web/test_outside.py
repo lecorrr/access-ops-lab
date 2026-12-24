@@ -15,8 +15,11 @@ from urllib.parse import parse_qsl, urlsplit
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+from django.conf import settings
 from django.db import OperationalError, connection
+from django.db.models import Q, QuerySet
 from django.test import Client
+from django.test.client import FakePayload
 from django.urls import reverse
 from jwt.algorithms import RSAAlgorithm
 from prometheus_client import REGISTRY
@@ -27,7 +30,7 @@ from accessops.ports import Unavailable
 from accessops.registers.models import DeskUser, Envelope, Incident, JournalEntry
 from accessops.usecases.base import RUNNER, record
 from accessops.usecases.errors import NotFound
-from accessops.web.shown import newest_first
+from accessops.web.shown import page_of
 from accessops.web.views import catalog
 from tests.web.conftest import Visit
 from tests.web.test_door import CLOSED, address_of
@@ -103,6 +106,33 @@ def test_an_alert_that_is_not_understood_names_the_field(
     assert answer.status_code == 400
     assert where in answer.json()["error"]
     assert not Incident.objects.exists()
+
+
+def test_a_flood_arrives_whole(settled: World, visit: Visit) -> None:
+    """One report of six hundred alerts is longer than any form of ours may be."""
+    flood = [
+        alert(
+            fingerprint=f"f{number}",
+            annotations={"summary": "не відповідає " * 20, "first_step": "журнал " * 30},
+        )
+        for number in range(600)
+    ]
+    assert len(json.dumps(flood)) > settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+    assert report(Client(), *flood).json() == {"opened": 600}
+    assert Incident.objects.count() == 600
+
+
+def test_a_report_without_an_end_is_not_read_to_the_end(
+    settled: World, visit: Visit, settings: Settings
+) -> None:
+    settings.ALERTS_MAX_BYTES = 1000
+    assert report(Client(), alert()).status_code == 200
+    body = b" " * 5000
+    sent = FakePayload(body)
+    network: dict[str, Any] = {"wsgi.input": sent}
+    answer = Client().post(reverse("alerts"), body, "application/json", headers=KEY, **network)
+    assert (answer.status_code, answer.json()) == (413, {"error": "longer than 1000 bytes"})
+    assert len(sent) == 5000 - 1001, "the rest was left where it was"
 
 
 def test_the_hook_reads_only_the_version_it_knows(settled: World, visit: Visit) -> None:
@@ -387,33 +417,71 @@ def test_a_name_from_the_hr_table_is_not_a_formula(name: str, settled: World, vi
 # --- long lists
 
 
+def in_parts(rows: QuerySet[JournalEntry], **how: Any) -> list[list[object]]:
+    """The parts of a list, each as the numbers of its rows, as somebody reads it to the end."""
+    parts: list[list[object]] = []
+    after = ""
+    while not parts or after:
+        page = page_of(rows, ["-at"], after, size=5, **how)
+        parts.append([one.detail["n"] for one in page.rows])
+        after = page.rest
+    return parts
+
+
 def test_paging_shows_every_row_once_even_when_they_share_a_moment(settled: World) -> None:
     for number in range(23):
-        record(RUNNER, "tested", "page", settled.now + timedelta(seconds=number // 5), n=number)
-    rows = JournalEntry.objects.filter(subject="page")
-    seen: list[int] = []
-    before, pages = "", 0
-    while pages == 0 or before:
-        page = newest_first(rows, "at", before, size=5)
-        seen += [int(str(one.detail["n"])) for one in page.rows]
-        before, pages = page.older, pages + 1
-    assert seen == list(range(22, -1, -1))
-    assert pages == 5
+        record(RUNNER, "tested", "page", settled.now + timedelta(seconds=number // 7), n=number)
+    parts = in_parts(JournalEntry.objects.filter(subject="page"))
+    assert [number for part in parts for number in part] == list(range(22, -1, -1))
+    assert [len(part) for part in parts] == [5, 5, 5, 5, 3]
 
 
 def test_paging_ends_without_an_empty_page(settled: World) -> None:
     for number in range(10):
         record(RUNNER, "tested", "page", settled.now, n=number)
+    parts = in_parts(JournalEntry.objects.filter(subject="page"))
+    assert [len(part) for part in parts] == [5, 5]
+
+
+def test_a_list_that_answers_to_one_of_several_conditions_is_one_list(settled: World) -> None:
+    """Every condition is looked up by itself, and a row that meets two of them is still one."""
+    for number in range(12):
+        actor = RUNNER if number % 2 else settled.actor(OPERATOR)
+        subject = "page" if number % 3 else "another"
+        record(actor, "tested", subject, settled.now + timedelta(seconds=number), n=number)
+    parts = in_parts(JournalEntry.objects.filter(action="tested"),
+                     ways=[Q(actor=OPERATOR), Q(subject="page")])  # fmt: skip
+    assert parts == [[11, 10, 8, 7, 6], [5, 4, 2, 1, 0]]
+
+
+def test_a_list_goes_up_by_one_column_and_down_by_another(settled: World) -> None:
+    for number in range(9):
+        name = ("а", "б", "в")[number % 3]
+        record(RUNNER, name, "page", settled.now + timedelta(seconds=number // 6), n=number)
     rows = JournalEntry.objects.filter(subject="page")
-    first = newest_first(rows, "at", "", size=5)
-    assert first.older
-    assert newest_first(rows, "at", first.older, size=5).older == ""
+    seen: list[object] = []
+    after = ""
+    while not seen or after:
+        page = page_of(rows, ["action", "-at"], after, size=2)
+        seen += [one.detail["n"] for one in page.rows]
+        after = page.rest
+    assert seen == [6, 3, 0, 7, 4, 1, 8, 5, 2]
 
 
-@pytest.mark.parametrize("before", ["x", "2026-12-24.1", "2026-12-24T10:00:00+00:00.x", ".", "1"])
-def test_a_page_that_nobody_offered_does_not_exist(before: str, settled: World) -> None:
+def test_the_list_goes_on_after_a_row_that_has_left_it(settled: World) -> None:
+    """A task is done, a password handed over: the next page starts where the last one ended."""
+    for number in range(8):
+        record(RUNNER, "tested", "page", settled.now + timedelta(seconds=number), n=number)
+    rows = JournalEntry.objects.filter(subject="page")
+    after = page_of(rows, ["at"], "", size=3).rest
+    without = rows.exclude(pk=after)
+    assert [one.detail["n"] for one in page_of(without, ["at"], after, size=3).rows] == [3, 4, 5]
+
+
+@pytest.mark.parametrize("after", ["x", "-1", "0", "1.5", " ", "9" * 40, "2026-12-24T10:00:00"])
+def test_a_page_that_nobody_offered_does_not_exist(after: str, settled: World) -> None:
     with pytest.raises(NotFound, match="Такої сторінки списку немає"):
-        newest_first(JournalEntry.objects.all(), "at", before)
+        page_of(JournalEntry.objects.all(), ["-at"], after)
 
 
 def test_the_journal_leads_to_its_older_pages(settled: World, visit: Visit) -> None:
@@ -422,7 +490,7 @@ def test_the_journal_leads_to_its_older_pages(settled: World, visit: Visit) -> N
     client = visit(OPERATOR)
     first = client.get(reverse("journal"), {"q": "довгий список"}).content.decode()
     link = first.split('">Давніші')[0].rsplit('href="', 1)[1].replace("&amp;", "&")
-    second = client.get(reverse("journal") + link).content.decode()
+    second = client.get(link).content.decode()
     assert "n: 59" in first
     assert "n: 9<" not in first
     assert "n: 9<" in second

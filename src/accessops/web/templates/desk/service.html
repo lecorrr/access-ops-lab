@@ -27,34 +27,39 @@
 </section>
 {% endif %}
 {% if sees_accounts %}
-{% if incidents or findings %}
-<section class="card">
+{% if troubles or findings.rows %}
+<section class="card" id="findings">
   <h2>Потребує уваги</h2>
   <ul class="plain">
-    {% for one in incidents %}<li>{% badge one.severity one.get_severity_display %} <a href="{% url 'incident' one.pk %}">{{ one.summary }}</a></li>{% endfor %}
-    {% for one in findings %}<li>{{ one.detail }}</li>{% endfor %}
+    {% for one in troubles %}<li>{% badge one.incident.severity one.incident.get_severity_display %} <a href="{% url 'incident' one.incident.pk %}">{{ one.incident.summary }}</a>{% if one.others %} <span class="quiet">і ще {{ one.others }} таких самих</span>{% endif %}</li>{% endfor %}
+    {% for one in findings.rows %}<li>{{ one.detail }}</li>{% endfor %}
   </ul>
+  {% more findings "Інші знахідки" "findings" %}
 </section>
 {% endif %}
-<section class="card">
+<section class="card" id="grants">
   <h2>Кому відкрито</h2>
   <div class="wide"><table>
     <thead><tr><th>Людина</th><th>Роль</th><th>Чому</th><th>Відкрито</th><th>Діє до</th></tr></thead>
-    <tbody>{% for one in grants %}
+    <tbody>{% for one in grants.rows %}
       <tr><td>{% who one.person %}</td><td>{% role service.id one.role %}</td><td>{{ one.because }}</td>
         <td>{{ one.opened_at|day }}</td><td>{% if one.expires_at %}{{ one.expires_at|moment }}{% else %}без строку{% endif %}</td></tr>
     {% empty %}<tr><td colspan="5" class="none">Нікому.</td></tr>{% endfor %}</tbody></table></div>
+  {% more grants "Далі" "grants" %}
+  {% if grants_total %}<p class="quiet">{{ grants_total|count:"доступ,доступи,доступів" }}</p>{% endif %}
 </section>
-<section class="card">
+<section class="card" id="accounts">
   <h2>Записи в самому сервісі</h2>
   <div class="wide"><table>
     <thead><tr><th>Логін</th><th>Чий</th><th>Роль</th><th>Стан</th><th>Останній вхід</th><th>Звірено</th></tr></thead>
-    <tbody>{% for one in accounts %}
+    <tbody>{% for one in accounts.rows %}
       <tr{% if not one.active %} class="quiet"{% endif %}><td><code>{{ one.login }}</code></td>
         <td>{% if one.person %}{% who one.person %}{% elif one.login in robots %}{{ robots|pick:one.login }}{% else %}<span class="late">невідомо чий</span>{% endif %}</td>
         <td>{% if one.role %}{% role service.id one.role %}{% else %}—{% endif %}</td>
         <td>{% if one.active %}працює{% else %}закрито{% endif %}</td><td>{{ one.last_seen|day }}</td><td>{{ one.checked_at|moment }}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Список ще не звіряли.</td></tr>{% endfor %}</tbody></table></div>
+  {% more accounts "Далі" "accounts" %}
+  {% if accounts_total %}<p class="quiet">{{ accounts_total|count:"запис,записи,записів" }}</p>{% endif %}
 </section>
 {% if service.plan or deadlines %}
 <section class="card">

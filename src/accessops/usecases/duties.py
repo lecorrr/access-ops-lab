@@ -281,12 +281,12 @@ def check_registers(
 def hand_over(company: Company, outside: Outside, clock: Clock) -> Result:
     state = incidents.hand_over(RUNNER, company, clock())
     parts: Sequence[tuple[str, int]] = (
-        ("інцидентів", len(state.incidents)),
-        ("заявок", len(state.requests)),
-        ("завдань", len(state.tasks)),
-        ("знахідок", len(state.findings)),
+        ("інцидентів", state.incidents),
+        ("заявок", state.requests),
+        ("завдань", state.tasks),
+        ("знахідок", state.findings),
         ("строків", len(state.deadlines)),
-        ("невдалих перевірок", len(state.troubled)),
+        ("невдалих перевірок", len(state.failed)),
     )
     return Result(
         "нічого відкритого"

@@ -211,6 +211,8 @@ class Grant(models.Model):
                 fields=["service", "person"],
                 condition=Q(closed_at__isnull=True),
             ),
+            # Everybody who ever held a role: they may know the passwords that it opens.
+            models.Index(name="grants_by_role", fields=["service", "role"]),
             models.Index(
                 name="grants_to_expire",
                 fields=["expires_at"],

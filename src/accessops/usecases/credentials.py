@@ -10,7 +10,7 @@ from django.db.models import Exists, Max, OuterRef, Q, Subquery
 
 from accessops.company import BY_HAND, Company, Credential
 from accessops.core.access import StepKind
-from accessops.core.rotation import Held, RotationDue, Why, rotation_due
+from accessops.core.rotation import Held, RotationDue, Why, rotation_due, who_knows
 from accessops.ports import (
     Outside,
     OutsideError,
@@ -45,6 +45,7 @@ class State:
     credential: Credential
     rotated_at: datetime | None
     due: RotationDue | None
+    known_by: tuple[str, ...]  # logins of everybody who can look at it now
 
 
 def states(company: Company, now: datetime) -> list[State]:
@@ -56,13 +57,12 @@ def states(company: Company, now: datetime) -> list[State]:
     result = []
     for credential in company.credentials:
         rotated_at = rotated.get(credential.id)
+        history = _who_knew(credential)
         due = rotation_due(
-            rotated_at=rotated_at,
-            max_age=credential.max_age,
-            history=_who_knew(credential),
-            now=now,
+            rotated_at=rotated_at, max_age=credential.max_age, history=history, now=now
         )
-        result.append(State(credential, rotated_at, due))
+        known_by = tuple(sorted(who_knows(history, now)))
+        result.append(State(credential, rotated_at, due, known_by))
     return result
 
 

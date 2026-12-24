@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -15,7 +16,7 @@ from accessops.usecases.base import DeskError, service_of
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_readers
 from accessops.web.forms import UserListForm
-from accessops.web.shown import act, back, text
+from accessops.web.shown import PAGE, act, back, page_of, text
 from accessops.web.templatetags.desk import day
 
 Kind = Finding.Kind
@@ -27,6 +28,7 @@ WHAT_TO_DO = {
     Kind.ROLE_RAISED: "З'ясуйте, хто підняв права. Закриття поверне погоджену роль.",
     Kind.SECOND_ACCOUNT: "Один запис на людину: закрийте зайвий.",
     Kind.CLOSURES_HELD: "Перевірте кадрову таблицю. Якщо все правильно, підтвердьте закриття.",
+    Kind.SERVICE_FULL: "Звільніть місце: закрийте зайві записи або розширте план сервісу.",
     Kind.OWNER_LEFT: "Призначте нового відповідального у файлі сервісу в папці company.",
     Kind.POSITION_UNKNOWN: "Додайте посаду до company/standards.yaml.",
     Kind.SEATS_OVER: "Докупіть місця або закрийте тих, хто не заходить (сторінка «Витрати»).",
@@ -41,12 +43,16 @@ WHAT_TO_DO = {
 @require_GET
 def list_findings(request: DeskRequest) -> HttpResponse:
     rows = Finding.objects.select_related("person")
+    waiting = rows.filter(status=Finding.Status.OPEN)
+    page = page_of(waiting, ["kind", "opened_at"], request.GET.get("after", ""))
     until = request.now + timedelta(days=register.company().policy.accept_findings_for_days)
     shown = {
         "accept_words": f"Прийняти до {day(until)}",
+        "page": page,
+        "total": waiting.count(),
         "open": [
             (finding, WHAT_TO_DO[Kind(finding.kind)], finding.kind in CAN_CLOSE)
-            for finding in rows.filter(status=Finding.Status.OPEN).order_by("kind", "opened_at")
+            for finding in page.rows
         ],
         "accepted": rows.filter(status=Finding.Status.ACCEPTED).order_by("accepted_until"),
         "closed": rows.filter(status=Finding.Status.CLOSED).order_by("-closed_at", "-id")[:30],
@@ -111,26 +117,30 @@ def confirm_people(request: DeskRequest) -> HttpResponse:
 @for_readers
 @require_GET
 def tasks(request: DeskRequest) -> HttpResponse:
+    """Every service with its most urgent tasks, or all the tasks of the one that is chosen."""
     company = register.company()
-    waiting: dict[str, list[AccessStep]] = {}
-    for step in (
-        AccessStep.objects.filter(status=AccessStep.Status.OPEN)
-        .select_related("person")
-        .order_by("due_at", "id")
-    ):
-        waiting.setdefault(step.service, []).append(step)
+    chosen = request.GET.get("service", "")
+    after = request.GET.get("after", "") if chosen else ""
+    waiting = AccessStep.objects.filter(status=AccessStep.Status.OPEN).select_related("person")
+    counts = dict(waiting.order_by().values_list("service").annotate(count=Count("pk")))
     checked = dict(
         KnownAccount.objects.order_by("service", "-checked_at")
         .distinct("service")
         .values_list("service", "checked_at")
     )
     services = [
-        (service, waiting.get(service.id, []), checked.get(service.id))
-        for service in company.services
+        (
+            service,
+            counts.get(service.id, 0),
+            page_of(waiting.filter(service=service.id), ["due_at"], after, PAGE if chosen else 10),
+            checked.get(service.id),
+        )
+        for service in ([service_of(company, chosen)] if chosen else company.services)
         if service.by_hand and service.roles
     ]
     shown = {
         "columns": USER_COLUMNS,
+        "chosen": chosen,
         "services": services,
         "done": AccessStep.objects.filter(by_hand=True, status=AccessStep.Status.DONE)
         .select_related("person")

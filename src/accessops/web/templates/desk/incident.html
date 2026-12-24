@@ -13,10 +13,11 @@
     <dt>Відповісти до</dt><dd{% if not one.taken_at and not one.closed_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</dd>
     <dt>Узяв або взяла</dt><dd>{% if one.taken_by %}{{ one.taken_by.full_name }}, {{ one.taken_at|moment }}{% else %}ще ніхто{% endif %}</dd>
     {% if one.escalated_to %}<dt>Передано</dt><dd>{{ names|pick:one.escalated_to }}, {{ one.escalated_at|moment }}</dd>{% endif %}
+    {% if alike %}<dt>Таких самих</dt><dd>ще {{ alike }} відкрито: те саме сповіщення про той самий сервіс</dd>{% endif %}
     {% if one.calmed_at %}<dt>Сповіщення зникло</dt><dd>{{ one.calmed_at|moment }}</dd>{% endif %}
     {% if one.closed_at %}<dt>Що це було</dt><dd>{{ one.what_it_was }} ({{ names|pick:one.closed_by }}, {{ one.closed_at|moment }})</dd>{% endif %}
   </dl>
-  {% if actor.is_operator and not one.closed_at and not one.taken_by %}{% button "Взяти собі" "take-incident" one.pk tone="main" %}{% endif %}
+  {% if actor.is_operator and not one.closed_at and not one.taken_by %}{% button "Взяти собі" "take-incident" one.pk tone="main" %}{% if alike %} {% button "Взяти всі такі самі" "take-incident" one.pk also="alike" %}{% endif %}{% endif %}
 </section>
 <section class="card">
   <h2>Що робили</h2>
@@ -36,6 +37,7 @@
   <h2>Далі</h2>
   {% if not one.escalated_at %}{% button "Передати другій лінії" "escalate-incident" one.pk note="Що перевірено й чому передаєте" tone="quiet" %}{% endif %}
   {% button "Закрити інцидент" "close-incident" one.pk note="Що це було" tone="main" %}
+  {% if alike %}{% button "Закрити всі такі самі" "close-incident" one.pk note="Що це було" also="alike" %}{% endif %}
 </section>
 {% endif %}
 {% endblock %}

@@ -3,21 +3,23 @@
 {% block main %}
 <h1>Зробити вручну</h1>
 <p class="lead">Сервіси без API. Зробіть зміну в сервісі, позначте її тут, а потім завантажте свіжий список користувачів: він доводить, що все справді зроблено.</p>
-{% for service, steps, checked_at in services %}
-<section class="card">
+{% if chosen %}<p><a href="{% url 'tasks' %}">Усі сервіси</a></p>{% endif %}
+{% for service, count, page, checked_at in services %}
+<section class="card"{% if chosen %} id="after"{% endif %}>
   <header class="head"><h2><a href="{% url 'service' service.id %}">{{ service.name }}</a></h2>
     <p class="quiet">{% if checked_at %}Список звірено {{ checked_at|moment }}{% else %}Список ще не завантажували{% endif %}</p></header>
-  <details{% if steps %} open{% endif %}><summary>{% if steps %}{{ steps|length|count:"завдання,завдання,завдань" }}{% else %}Завдань немає{% endif %}</summary>
-  {% if steps %}
+  <details{% if count %} open{% endif %}><summary>{% if count %}{{ count|count:"завдання,завдання,завдань" }}{% else %}Завдань немає{% endif %}</summary>
+  {% if count %}
   <dl class="facts">{% if service.how_to.open %}<dt>Як відкрити</dt><dd>{{ service.how_to.open }}</dd>{% endif %}{% if service.how_to.close %}<dt>Як закрити</dt><dd>{{ service.how_to.close }}</dd>{% endif %}</dl>
   <div class="wide"><table>
     <thead><tr><th>Дія</th><th>Людина</th><th>Роль</th><th>Причина</th><th>Зробити до</th><th></th></tr></thead>
-    <tbody>{% for one in steps %}
+    <tbody>{% for one in page.rows %}
       <tr><td>{{ one.get_kind_display }}</td><td>{% who one.person %}<br><span class="quiet">{{ one.person.email }}</span></td>
         <td>{% if one.role %}{% role service.id one.role %}{% else %}—{% endif %}</td><td>{{ one.get_cause_display }}</td>
         <td{% if one.due_at < now %} class="late"{% endif %}>{{ one.due_at|moment }}</td>
         <td>{% if actor.is_operator %}{% button "Зроблено" "finish-task" one.pk note="Що зроблено" %}{% endif %}</td></tr>
-    {% endfor %}</tbody></table></div>
+    {% empty %}<tr><td colspan="6" class="none">Далі завдань немає. <a href="?service={{ service.id }}">Показати спочатку</a></td></tr>{% endfor %}</tbody></table></div>
+  {% if chosen %}{% more page %}{% elif page.rest %}<p><a href="?service={{ service.id }}">Усі {{ count }}, найтерміновіші спершу</a></p>{% endif %}
   {% endif %}
   {% if actor.is_operator %}
   <form class="act upload" method="post" enctype="multipart/form-data" action="{% url 'upload-users' service.id %}">{% csrf_token %}

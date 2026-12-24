@@ -12,15 +12,16 @@ from accessops.registers.models import (
     Deadline,
     Finding,
     Grant,
-    Incident,
     KnownAccount,
     SeatCount,
 )
+from accessops.usecases import incidents
 from accessops.usecases.base import NotFound, service_of
 from accessops.usecases.grants import open_grants
 from accessops.usecases.who import may_see_accounts
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_people
+from accessops.web.shown import page_of
 
 
 @for_people
@@ -49,19 +50,30 @@ def service(request: DeskRequest, service_id: str) -> HttpResponse:
         "sees_accounts": may_see_accounts(request.actor, one),
     }
     if shown["sees_accounts"]:
+        grants = Grant.objects.filter(open_grants(request.now), service=one.id)
+        accounts = KnownAccount.objects.filter(service=one.id)
+        found = Finding.objects.filter(service=one.id, status=Finding.Status.OPEN)
         shown |= {
-            "grants": Grant.objects.filter(open_grants(request.now), service=one.id)
-            .select_related("person")
-            .order_by("person__full_name", "role"),
-            "accounts": KnownAccount.objects.filter(service=one.id)
-            .select_related("person")
-            .order_by("-active", "login"),
+            "grants": page_of(
+                grants.select_related("person"),
+                ["person__full_name", "role"],
+                request.GET.get("grants", ""),
+            ),
+            "grants_total": grants.count(),
+            "accounts": page_of(
+                accounts.select_related("person"),
+                ["-active", "login"],
+                request.GET.get("accounts", ""),
+            ),
+            "accounts_total": accounts.count(),
             "robots": {robot.login: robot.what_for for robot in one.robots},
-            "findings": Finding.objects.filter(service=one.id, status=Finding.Status.OPEN),
+            "findings": page_of(
+                found, ["kind", "opened_at"], request.GET.get("findings", ""), size=10
+            ),
             "deadlines": Deadline.objects.filter(service=one.id),
             "backup": BackupState.objects.filter(service=one.id).first(),
             "seats": SeatCount.objects.filter(service=one.id).order_by("-counted_at").first(),
-            "incidents": Incident.objects.filter(service=one.id, closed_at__isnull=True),
+            "troubles": incidents.troubles(one.id),
             "credentials": [each for each in company.credentials if each.service == one.id],
         }
     return render(request, "desk/service.html", shown)

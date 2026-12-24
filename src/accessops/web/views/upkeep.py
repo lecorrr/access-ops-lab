@@ -10,7 +10,6 @@ from accessops.company import BY_HAND
 from accessops.registers.models import (
     BackupState,
     Deadline,
-    Grant,
     OrderKind,
     RestoreDrill,
     Rotation,
@@ -18,7 +17,6 @@ from accessops.registers.models import (
 )
 from accessops.usecases import credentials, orders, upkeep
 from accessops.usecases.base import NotFound, service_of
-from accessops.usecases.grants import open_grants
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_readers
 from accessops.web.shown import act, text
@@ -77,26 +75,15 @@ def _by_day() -> list[dict[str, object]]:
 @for_readers
 @require_GET
 def list_credentials(request: DeskRequest) -> HttpResponse:
-    company = register.company()
-    holders: dict[tuple[str, str], set[str]] = {}
-    for grant in Grant.objects.filter(open_grants(request.now)).select_related("person"):
-        holders.setdefault((grant.service, grant.role), set()).add(grant.person.login)
     rows = [
         {
             "credential": state.credential,
             "rotated_at": state.rotated_at,
             "due": credentials.explain(state.due) if state.due else "",
-            "who": sorted(
-                set().union(
-                    *(
-                        holders.get((access.service, access.role), set())
-                        for access in state.credential.known_to
-                    )
-                )
-            ),
+            "who": state.known_by,
             "by_hand": state.credential.rotates == BY_HAND,
         }
-        for state in credentials.states(company, request.now)
+        for state in credentials.states(register.company(), request.now)
     ]
     shown = {"rows": rows, "rotations": Rotation.objects.order_by("-started_at", "-id")[:30]}
     return render(request, "desk/credentials.html", shown)

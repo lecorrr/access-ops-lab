@@ -3,7 +3,7 @@
 {% block main %}
 <h1>Знахідки</h1>
 <p class="lead">Те, що не збігається з реєстром. Кожну треба або виправити, або прийняти до дати з поясненням.</p>
-<section class="card">
+<section class="card" id="after">
   <h2>Чекають на рішення</h2>
   <div class="wide"><table>
     <thead><tr><th>Що знайдено</th><th>Що робити</th><th>Відколи</th><th></th></tr></thead>
@@ -12,7 +12,9 @@
         <td>{% if actor.is_operator %}
           {% if can_close %}{% button "Закрити доступ" "close-access" one.pk tone="danger" %}{% elif one.kind == "closures_held" %}{% button "Закрити всі" "confirm-closures" one.service tone="danger" %}{% endif %}
           {% button accept_words "accept-finding" one.pk note="Чому можна лишити" tone="quiet" %}{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="4" class="none">Усе збігається з реєстром.</td></tr>{% endfor %}</tbody></table></div>
+    {% empty %}<tr><td colspan="4" class="none">{% if total %}Далі знахідок немає. <a href="{% url 'findings' %}">Показати спочатку</a>{% else %}Усе збігається з реєстром.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% more page %}
+  {% if total %}<p class="quiet">{{ total|count:"знахідка,знахідки,знахідок" }}</p>{% endif %}
 </section>
 {% if accepted %}
 <section class="card">

@@ -79,10 +79,10 @@ def busy(settled: World) -> World:
         ],
         now,
     )
-    first, _, third = incidents.shift(company, now).incidents
-    incidents.take(operator, first.pk, now)
-    incidents.escalate(operator, company, first.pk, "сервер не відповідає", now)
-    incidents.close_incident(operator, third.pk, "оновлення індексу", now)
+    first, _, third = incidents.troubles()
+    incidents.take(operator, first.incident.pk, now)
+    incidents.escalate(operator, company, first.incident.pk, "сервер не відповідає", now)
+    incidents.close_incident(operator, third.incident.pk, "оновлення індексу", now)
 
     # The seller is not on the list, so opening their account is still somebody's task.
     crm = [Account("2", "old", "old@else.example", "manager", active=True)]

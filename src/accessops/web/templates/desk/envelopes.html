@@ -3,14 +3,20 @@
 {% block main %}
 <h1>Конверти</h1>
 <p class="lead">Перші паролі для входу. Людина ще не може зайти сюди сама, тож пароль їй передає оператор: особисто або голосом.</p>
-<section class="card">
+<form class="filter" method="get">
+  <label>Ім'я або логін <input type="search" name="q" value="{{ words }}" maxlength="100"></label>
+  <button>Показати</button>
+</form>
+<section class="card" id="after">
   <h2>Чекають на передачу</h2>
   <div class="wide"><table>
     <thead><tr><th>Кому</th><th>Логін</th><th>Виходить</th><th>Діє до</th><th></th></tr></thead>
-    <tbody>{% for one in waiting %}
+    <tbody>{% for one in page.rows %}
       <tr><td>{% who one.person %}</td><td><code>{{ one.person.login }}</code></td><td>{{ one.person.start_date|date:"d.m.Y" }}</td>
         <td>{{ one.expires_at|moment }}</td><td>{% button "Показати пароль" "hand-over-password" one.pk %}</td></tr>
-    {% empty %}<tr><td colspan="5" class="none">Усі паролі передано.</td></tr>{% endfor %}</tbody></table></div>
+    {% empty %}<tr><td colspan="5" class="none">{% if total %}Далі нікого немає. <a href="{% url 'envelopes' %}">Показати спочатку</a>{% elif words %}Для такої людини пароля немає.{% else %}Усі паролі передано.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% more page %}
+  {% if total %}<p class="quiet">{{ total|count:"пароль,паролі,паролів" }}</p>{% endif %}
 </section>
 <section class="card">
   <h2>Нещодавно передано</h2>

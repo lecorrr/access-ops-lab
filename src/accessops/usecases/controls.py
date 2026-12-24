@@ -1,12 +1,10 @@
 """The regular duties: what is due, who runs it, and what every run leaves behind."""
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
-
-from django.db.models import Max
 
 from accessops.company import Company, Control
 from accessops.ports import OutsideError
@@ -28,6 +26,7 @@ Clock = Callable[[], datetime]
 ATTEMPTS = 3
 RETRY_AFTER = timedelta(minutes=5)
 DONE = (ControlRun.Outcome.PASSED, ControlRun.Outcome.ATTENTION)
+FINISHED = (*DONE, ControlRun.Outcome.FAILED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,23 +143,28 @@ class Standing:
     overdue: bool
 
 
-def standings(company: Company, now: datetime) -> list[Standing]:
-    done = dict(
-        ControlRun.objects.filter(outcome__in=DONE)
-        .values_list("control")
-        .annotate(last=Max("finished_at"))
+def last_runs(company: Company, outcomes: Collection[ControlRunOutcome]) -> dict[str, ControlRun]:
+    """The last run of each control that ended in one of these ways, without its evidence.
+
+    One look into the index for every control. The usual DISTINCT ON reads the whole history,
+    and that is seventeen thousand runs a year for a single control.
+    """
+    runs = ControlRun.objects.filter(outcome__in=outcomes).defer("evidence")
+    first, *others = (
+        runs.filter(control=control.id).order_by("-started_at", "-id")[:1]
+        for control in company.controls
     )
-    last = {
-        run.control: run
-        for run in ControlRun.objects.filter(finished_at__isnull=False)
-        .order_by("control", "-finished_at", "-id")
-        .distinct("control")
-    }
+    return {run.control: run for run in first.union(*others, all=True)}
+
+
+def standings(company: Company, now: datetime) -> list[Standing]:
+    done = last_runs(company, DONE)
+    last = last_runs(company, FINISHED)
     result = []
     for control in company.controls:
         # The slot that has had all the time it may take.
         slot = control.when.latest_slot(now - control.late_after, company.about.week)
-        done_at = done.get(control.id)
+        done_at = done[control.id].finished_at if control.id in done else None
         overdue = done_at is None or done_at < slot
         result.append(Standing(control, last.get(control.id), done_at, overdue))
     return result

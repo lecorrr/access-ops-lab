@@ -18,7 +18,7 @@ from accessops.core.backups import (
 from accessops.core.deadlines import Audience, Ladder, Reminder, days_left
 from accessops.core.logins import LOGIN, login_for
 from accessops.core.money import Money
-from accessops.core.rotation import Held, RotationDue, Why, rotation_due
+from accessops.core.rotation import Held, RotationDue, Why, rotation_due, who_knows
 from accessops.core.seats import Plan, audit, is_idle
 
 NOW = datetime(2026, 12, 28, 10, tzinfo=UTC)
@@ -235,6 +235,17 @@ def test_access_that_ends_this_very_moment_has_ended() -> None:
     assert due(NOW - 10 * DAY, Held("ivan", NOW - 50 * DAY, NOW)) == RotationDue(
         Why.SOMEONE_LEFT, NOW, ("ivan",)
     )
+
+
+def test_a_credential_is_known_to_whoever_may_look_at_it_now() -> None:
+    history = [
+        Held("anna", NOW - 50 * DAY, NOW - 9 * DAY),
+        Held("ivan", NOW - 50 * DAY, NOW + DAY),
+        Held("olha", NOW - 50 * DAY, NOW - 9 * DAY),
+        Held("olha", NOW, None),
+        Held("petro", NOW + DAY, None),
+    ]
+    assert who_knows(history, NOW) == {"ivan", "olha"}
 
 
 # --- backups

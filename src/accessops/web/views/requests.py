@@ -12,7 +12,7 @@ from accessops.usecases.base import DeskError, NotAllowed, NotFound, service_of
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_people
 from accessops.web.forms import AskForm, WishForm
-from accessops.web.shown import act, newest_first, text
+from accessops.web.shown import act, page_of, text
 
 
 @for_people
@@ -25,7 +25,7 @@ def list_requests(request: DeskRequest) -> HttpResponse:
     decided = visible.exclude(status=AccessRequest.Status.WAITING)
     shown = {
         "waiting": [(one, requests.voice_in(company, one, login)) for one in waiting],
-        "decided": newest_first(decided, "asked_at", request.GET.get("before", ""), size=30),
+        "decided": page_of(decided, ["-asked_at"], request.GET.get("after", ""), size=30),
         "wishes": _visible_wishes(request).order_by("-asked_at", "-id")[:30],
     }
     return render(request, "desk/requests.html", shown)

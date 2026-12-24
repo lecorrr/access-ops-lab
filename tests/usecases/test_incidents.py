@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from pytest_django import DjangoAssertNumQueries
 
 from accessops.core.triage import Severity
 from accessops.registers.models import Incident
@@ -191,6 +192,113 @@ def test_a_note_needs_an_incident_and_a_text(settled: World, incident: Incident)
         incidents.add_note(operator, incident.pk + 1, "текст", settled.now)
     with pytest.raises(DeskError, match="порожня"):
         incidents.add_note(operator, incident.pk, "  ", settled.now)
+
+
+# --- when everything fails at once
+
+
+def flood(count: int, name: str = "DiskAlmostFull", severity: Severity = Severity.WARNING,
+          service: str = "code") -> list[Alert]:  # fmt: skip
+    one = replace(alert(severity, service=service), name=name)
+    return [replace(one, fingerprint=f"{name}-{service}-{number}") for number in range(count)]
+
+
+def test_a_flood_is_an_incident_each_and_one_message(settled: World) -> None:
+    alerts = [*flood(30), *flood(12, "CodeDown", Severity.CRITICAL)]
+    assert incidents.receive(settled.company, alerts, settled.now) == 42
+    assert Incident.objects.count() == 42
+    (text,) = settled.told("#it-desk")
+    first = Incident.objects.filter(alert="CodeDown").earliest("pk")
+    assert text.startswith(
+        "Одразу 42\xa0інциденти: DiskAlmostFull 30, CodeDown 12. "
+        f"Почніть із №{first.pk}: На диску лишилося 8%. Перший крок: "
+    )
+
+
+def test_a_few_alerts_are_told_one_by_one(settled: World) -> None:
+    incidents.receive(settled.company, flood(incidents.MANY), settled.now)
+    assert len(settled.told("#it-desk")) == incidents.MANY
+
+
+def test_a_flood_at_night_wakes_the_engineer_on_call_once(settled: World) -> None:
+    settled.now = datetime(2026, 12, 23, 23, 0, tzinfo=UTC)
+    incidents.receive(settled.company, flood(30, severity=Severity.CRITICAL), settled.now)
+    assert settled.told(DEPUTY) == [
+        "Вам передано 30\xa0інцидентів: DiskAlmostFull 30 (критичний інцидент поза зміною)"
+    ]
+    assert Incident.objects.filter(escalated_to=DEPUTY).count() == 30
+
+
+def test_a_flood_that_nobody_answers_goes_to_the_engineer_on_call_in_one_message(
+    settled: World,
+) -> None:
+    incidents.receive(settled.company, flood(30), settled.now)
+    late = Incident.objects.latest("respond_by").respond_by + timedelta(seconds=1)
+    assert incidents.escalate_unanswered(settled.company, late) == 30
+    assert settled.told(DEPUTY) == [
+        "Вам передано 30\xa0інцидентів: DiskAlmostFull 30 (ніхто не відповів вчасно)"
+    ]
+
+
+def test_the_last_word_about_an_alert_is_the_one_that_counts(settled: World) -> None:
+    """One report can hold the same alert twice."""
+    fires, calms = alert(), alert(firing=False)
+    assert incidents.receive(settled.company, [fires, fires], settled.now) == 1
+    incidents.receive(settled.company, [fires, calms], settled.now)
+    assert Incident.objects.get().calmed_at == settled.now
+
+
+def test_a_report_of_known_alerts_is_one_question(
+    settled: World, django_assert_num_queries: DjangoAssertNumQueries
+) -> None:
+    alerts = flood(200)
+    incidents.receive(settled.company, alerts, settled.now)
+    with django_assert_num_queries(3):  # that question, and the savepoint around it
+        assert incidents.receive(settled.company, alerts, settled.now) == 0
+
+
+def test_a_flood_is_one_line_for_whoever_took_it(settled: World) -> None:
+    incidents.receive(settled.company, [*flood(30), *flood(3, "CodeDown")], settled.now)
+    incidents.take(settled.actor(OPERATOR), Incident.objects.earliest("pk").pk, settled.now)
+    shown = [(one.incident.alert, one.incident.taken_by, one.count) for one in incidents.troubles()]
+    me = settled.person(OPERATOR)
+    assert sorted(shown, key=str) == sorted(
+        [("DiskAlmostFull", me, 1), ("DiskAlmostFull", None, 29), *[("CodeDown", None, 1)] * 3],
+        key=str,
+    )
+    state = incidents.shift(settled.company, settled.now)
+    assert state.incidents == 33
+    text = incidents.handover_text(settled.company, state, settled.now)
+    assert text.count("На диску лишилося 8%. (ніхто не взяв), і ще 28 таких самих") == 1
+    assert len(text.splitlines()) == 6
+
+
+def test_a_flood_is_taken_and_closed_in_one_go(settled: World) -> None:
+    operator = settled.actor(OPERATOR)
+    incidents.receive(settled.company, [*flood(30), *flood(1, service="chat")], settled.now)
+    first, second, *_ = Incident.objects.filter(service="code").order_by("pk")
+    Incident.objects.filter(pk=second.pk).update(
+        taken_by=settled.person(OWNER), taken_at=settled.now
+    )
+    incidents.take(operator, first.pk, settled.now, with_alike=True)
+    assert Incident.objects.filter(taken_by=settled.person(OPERATOR)).count() == 29
+    second.refresh_from_db()
+    assert second.taken_by == settled.person(OWNER), "somebody else is already on it"
+
+    incidents.close_incident(operator, first.pk, "Скінчилося місце.", settled.now, with_alike=True)
+    assert Incident.objects.get(closed_at=None).service == "chat"
+    assert set(Incident.objects.exclude(closed_at=None).values_list("what_it_was", flat=True)) == {
+        "Скінчилося місце."
+    }
+    assert len(settled.journal("incident.closed")) == 30
+
+
+def test_one_of_many_can_be_closed_alone(settled: World) -> None:
+    incidents.receive(settled.company, flood(30), settled.now)
+    first = Incident.objects.earliest("pk")
+    assert incidents.alike(first) == 29
+    incidents.close_incident(settled.actor(OPERATOR), first.pk, "Цей диск мій.", settled.now)
+    assert Incident.objects.filter(closed_at=None).count() == 29
 
 
 # --- the end of a shift

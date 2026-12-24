@@ -14,7 +14,7 @@
         <td>{% if voice %}<b>рішення за вами</b>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Нічого не чекає.</td></tr>{% endfor %}</tbody></table></div>
 </section>
-<section class="card">
+<section class="card" id="after">
   <h2>Вирішені</h2>
   <div class="wide"><table>
     <thead><tr><th>Заявка</th><th>Для кого</th><th>Рішення</th><th>Подано</th><th>Вирішено</th></tr></thead>
@@ -23,7 +23,7 @@
         <td>{{ one.person.full_name }}</td><td>{% badge one.status one.get_status_display %}</td>
         <td>{{ one.asked_at|moment }}</td><td>{{ one.decided_at|moment }}</td></tr>
     {% empty %}<tr><td colspan="5" class="none">Ще нічого.</td></tr>{% endfor %}</tbody></table></div>
-  {% if decided.older %}<p><a href="?before={{ decided.older|urlencode }}">Давніші</a></p>{% endif %}
+  {% more decided "Давніші" %}
 </section>
 <section class="card">
   <h2>Нові сервіси</h2>

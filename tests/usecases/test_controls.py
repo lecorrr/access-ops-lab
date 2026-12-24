@@ -4,11 +4,13 @@ from datetime import timedelta
 
 import pytest
 
+from accessops.core.triage import Severity
 from accessops.registers.models import ControlRun, Finding, KnownAccount, Notice
-from accessops.usecases import by_hand, controls, notices
+from accessops.usecases import by_hand, controls, incidents, notices
 from accessops.usecases.base import DeskError, NotAllowed, NotFound, lock_key
 from accessops.usecases.controls import Result
 from accessops.usecases.duties import duties
+from accessops.usecases.incidents import Alert
 from tests.world import DEVELOPER, OPERATOR, OWNER, SECURITY, World, another_connection
 
 
@@ -264,6 +266,19 @@ def test_a_post_has_a_limit_and_the_rest_follows_in_the_next_one(settled: World)
     assert notices.deliver(settled.chat, settled.now, limit=2).sent == 4
     assert notices.deliver(settled.chat, settled.now, limit=2).sent == 1
     assert [text for _, text in settled.chat.sent] == ["0\n1", "2\n3", "4"]
+
+
+def test_an_incident_does_not_wait_behind_the_other_messages(settled: World) -> None:
+    """On the day of a big intake there are minutes of messages to newcomers in front of it."""
+    from accessops.usecases.base import tell
+
+    for number in range(30):
+        tell(f"new.person{number}", "ваш доступ готовий", settled.now)
+    settled.later(minutes=1)
+    broken = Alert("f1", "CodeDown", True, Severity.CRITICAL, "code", "Код не відповідає.", "", "")
+    incidents.receive(settled.company, [broken], settled.now)
+    notices.deliver(settled.chat, settled.now)
+    assert [to for to, _ in settled.chat.sent][:2] == ["#it-desk", "new.person0"]
 
 
 def test_a_message_waits_for_the_chat_and_for_a_newcomers_account(settled: World) -> None:

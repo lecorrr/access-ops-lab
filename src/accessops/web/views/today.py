@@ -1,5 +1,6 @@
 """What waits for this person now, and what they have."""
 
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
@@ -10,7 +11,7 @@ from accessops.usecases import controls, envelopes, grants, incidents
 from accessops.usecases.requests import may_decide_on_services, visible_requests, voice_in
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_people
-from accessops.web.shown import act, text
+from accessops.web.shown import act, page_of, text
 
 
 def _to_decide(request: DeskRequest) -> list[AccessRequest]:
@@ -39,7 +40,7 @@ def today(request: DeskRequest) -> HttpResponse:
         shown["shift"] = incidents.shift(company, now)
         shown["overdue"] = [one for one in controls.standings(company, now) if one.overdue]
     if actor.is_operator:
-        shown["hand_over"] = envelopes.to_hand_over(actor, company, now)
+        shown["hand_over"] = envelopes.to_hand_over(actor, company, now).count()
     return render(request, "desk/today.html", shown)
 
 
@@ -97,14 +98,26 @@ def open_envelope(request: DeskRequest, envelope_id: int) -> HttpResponse:
 @for_operators
 @require_GET
 def to_hand_over(request: DeskRequest) -> HttpResponse:
+    """Whoever starts first is on top. The person who stands here is found by name."""
     waiting = envelopes.to_hand_over(request.actor, register.company(), request.now)
+    words = request.GET.get("q", "").strip()[:100]
+    if words:
+        waiting = waiting.filter(
+            Q(person__full_name__icontains=words) | Q(person__login__icontains=words)
+        )
     recent = (
         Envelope.objects.filter(service=register.company().about.sign_in)
         .exclude(opened_at=None)
         .select_related("person")
         .order_by("-opened_at")[:20]
     )
-    return render(request, "desk/envelopes.html", {"waiting": waiting, "recent": recent})
+    shown = {
+        "page": page_of(waiting, envelopes.FIRST_TO_START, request.GET.get("after", "")),
+        "total": waiting.count(),
+        "words": words,
+        "recent": recent,
+    }
+    return render(request, "desk/envelopes.html", shown)
 
 
 @for_operators

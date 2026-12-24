@@ -1,17 +1,28 @@
 """Two at the same time, with real transactions on the real engine."""
 
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from django.db import IntegrityError, close_old_connections, connection
+from django.db import IntegrityError, close_old_connections, connection, transaction
 
-from accessops.registers.models import Approval, ControlRun, Envelope, Grant, Notice, Person
-from accessops.usecases import envelopes, notices, requests
+from accessops.core.triage import Severity
+from accessops.registers.models import (
+    Approval,
+    ControlRun,
+    Envelope,
+    Grant,
+    Incident,
+    Notice,
+    Person,
+)
+from accessops.usecases import envelopes, incidents, notices, requests
 from accessops.usecases.base import DeskError, tell
+from accessops.usecases.incidents import Alert
 from accessops.usecases.requests import Ask
-from tests.world import DEPUTY, DEVELOPER, OWNER, SECURITY, World, forget_everything
+from tests.world import DEPUTY, DEVELOPER, OPERATOR, OWNER, SECURITY, World, forget_everything
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -46,6 +57,16 @@ def at_once(*jobs: Callable[[], object]) -> list[object]:
         assert not thread.is_alive(), "a job is stuck"
     close_old_connections()
     return results
+
+
+def wait_for_queue(length: int) -> None:
+    """Until so many others stand and wait for a lock."""
+    asked = "SELECT count(*) FROM pg_locks WHERE NOT granted"
+    deadline = time.monotonic() + 4  # they give up after 5
+    with connection.cursor() as cursor:
+        while cursor.execute(asked).fetchone() != (length,):
+            assert time.monotonic() < deadline, f"there are never {length} who wait"
+            time.sleep(0.01)
 
 
 def test_an_envelope_clicked_twice_shows_the_password_once(committed: World) -> None:
@@ -135,3 +156,40 @@ def test_a_person_joins_once_when_two_syncs_overlap(tmp_path: Path) -> None:
 
     at_once(sync, sync)
     assert Person.objects.count() == 7
+
+
+def test_a_flood_is_closed_by_two_people_while_it_is_still_coming(committed: World) -> None:
+    """Each of them locks all of it, from its other end, and so does the next report."""
+    company, now, operator = committed.company, committed.now, committed.actor(OPERATOR)
+    alerts = [
+        Alert(f"f{number}", "CodeDown", True, Severity.CRITICAL, "code", "Код лежить.", "", "")
+        for number in range(60)
+    ]
+    incidents.receive(company, alerts, now)
+    numbers = list(Incident.objects.order_by("pk").values_list("pk", flat=True))
+    in_the_way = threading.Event()
+
+    def hold_the_middle() -> None:
+        # Left alone, each of them is done in a millisecond and never meets the others.
+        with transaction.atomic():
+            Incident.objects.select_for_update().get(pk=numbers[30])
+            in_the_way.set()
+            wait_for_queue(3)
+
+    def then(job: Callable[[], object]) -> Callable[[], object]:
+        return lambda: in_the_way.wait(timeout=5) and job()
+
+    def close(number: int, why: str) -> Callable[[], object]:
+        return lambda: incidents.close_incident(operator, number, why, now, with_alike=True)
+
+    results = at_once(
+        then(close(numbers[0], "Диск.")),
+        then(close(numbers[-1], "Мережа.")),
+        then(lambda: incidents.receive(company, reversed(alerts), now)),
+        hold_the_middle,
+    )
+    closed = Incident.objects.exclude(closed_at=None)
+    assert closed.count() == 60
+    assert sum(isinstance(result, DeskError) for result in results[:2]) == 1
+    assert len(set(closed.values_list("what_it_was", flat=True))) == 1
+    assert results[2] in {0, 60}, "either still the old ones, or all of them again"

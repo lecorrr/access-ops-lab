@@ -5,36 +5,36 @@
 
 {% if shift %}
 <ul class="tiles">
-  <li><a href="{% url 'incidents' %}"><b>{{ shift.incidents|length }}</b> {{ shift.incidents|length|word:"інцидент,інциденти,інцидентів" }}</a></li>
-  <li><a href="{% url 'requests' %}"><b>{{ shift.requests|length }}</b> {{ shift.requests|length|word:"заявка,заявки,заявок" }}</a></li>
-  <li><a href="{% url 'tasks' %}"><b>{{ shift.tasks|length }}</b> зробити вручну</a></li>
-  <li><a href="{% url 'findings' %}"><b>{{ shift.findings|length }}</b> {{ shift.findings|length|word:"знахідка,знахідки,знахідок" }}</a></li>
+  <li><a href="{% url 'incidents' %}"><b>{{ shift.incidents }}</b> {{ shift.incidents|word:"інцидент,інциденти,інцидентів" }}</a></li>
+  <li><a href="{% url 'requests' %}"><b>{{ shift.requests }}</b> {{ shift.requests|word:"заявка,заявки,заявок" }}</a></li>
+  <li><a href="{% url 'tasks' %}"><b>{{ shift.tasks }}</b> зробити вручну</a></li>
+  <li><a href="{% url 'findings' %}"><b>{{ shift.findings }}</b> {{ shift.findings|word:"знахідка,знахідки,знахідок" }}</a></li>
   <li><a href="{% url 'deadlines' %}"><b>{{ shift.deadlines|length }}</b> {{ shift.deadlines|length|word:"строк,строки,строків" }}</a></li>
 </ul>
 {% endif %}
 
-{% if shift.incidents %}
+{% if shift.troubles %}
 <section class="card">
   <h2>Відкриті інциденти</h2>
   <div class="wide"><table>
     <thead><tr><th>Рівень</th><th>Що сталося</th><th>Перший крок</th><th>Відповісти до</th><th>Хто взяв</th></tr></thead>
-    <tbody>{% for one in shift.incidents %}
+    <tbody>{% for trouble in shift.troubles %}{% with one=trouble.incident %}
       <tr><td>{% badge one.severity one.get_severity_display %}</td>
-        <td><a href="{% url 'incident' one.pk %}">{{ one.summary }}</a></td>
+        <td><a href="{% url 'incident' one.pk %}">{{ one.summary }}</a>{% if trouble.others %} <span class="quiet">і ще {{ trouble.others }} таких самих</span>{% endif %}</td>
         <td>{{ one.first_step }}</td>
         <td{% if not one.taken_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</td>
-        <td>{% if one.taken_by %}{{ one.taken_by.full_name }}{% elif actor.is_operator %}{% button "Взяти" "take-incident" one.pk %}{% else %}ніхто{% endif %}</td></tr>
-    {% endfor %}</tbody></table></div>
+        <td>{% if one.taken_by %}{{ one.taken_by.full_name }}{% elif not actor.is_operator %}ніхто{% elif trouble.others %}{% button "Взяти всі" "take-incident" one.pk also="alike" %}{% else %}{% button "Взяти" "take-incident" one.pk %}{% endif %}</td></tr>
+    {% endwith %}{% endfor %}</tbody></table></div>
 </section>
 {% endif %}
 
-{% if shift.troubled or overdue %}
+{% if shift.failed or overdue %}
 <section class="card">
   <h2>Перевірки, які не відбулися</h2>
   <div class="wide"><table>
     <thead><tr><th>Перевірка</th><th>Що не так</th><th></th></tr></thead>
     <tbody>
-    {% for run in shift.troubled %}
+    {% for run in shift.failed %}
       <tr><td><a href="{% url 'control' run.control %}">{{ run.control|control }}</a></td><td>{{ run.summary }}</td>
         <td>{% if actor.is_operator %}{% button "Повторити" "ask-control" run.control %}{% if run.control == "people" %}{% button "Прийняти таблицю як є" "confirm-people" tone="danger" %}{% endif %}{% endif %}</td></tr>
     {% endfor %}
@@ -89,7 +89,7 @@
 {% if hand_over %}
 <section class="card">
   <h2>Паролі для входу, які треба передати</h2>
-  <p>{{ hand_over|length|count:"людина ще не може,людини ще не можуть,людей ще не можуть" }} увійти. <a href="{% url 'envelopes' %}">Конверти</a></p>
+  <p>{{ hand_over|count:"людина ще не може,людини ще не можуть,людей ще не можуть" }} увійти. <a href="{% url 'envelopes' %}">Конверти</a></p>
 </section>
 {% endif %}
 

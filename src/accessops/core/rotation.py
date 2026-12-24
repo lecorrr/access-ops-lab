@@ -28,6 +28,13 @@ class RotationDue:
     who: tuple[str, ...] = ()
 
 
+def who_knows(history: Iterable[Held], now: datetime) -> set[str]:
+    """Logins of everybody who can look at the current value."""
+    return {
+        one.login for one in history if one.since <= now and (one.until is None or one.until > now)
+    }
+
+
 def knew_it_and_lost_access(
     history: Iterable[Held], rotated_at: datetime, now: datetime
 ) -> dict[str, datetime]:
@@ -37,7 +44,7 @@ def knew_it_and_lost_access(
     count. Somebody who lost the access and got it back is not on the list.
     """
     held = list(history)
-    still = {one.login for one in held if one.until is None or one.until > now}
+    still = who_knows(held, now)
     lost: dict[str, datetime] = {}
     for one in held:
         if one.login in still or one.until is None or one.until <= rotated_at:

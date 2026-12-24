@@ -201,12 +201,11 @@ def _hand_over(
     from accessops.usecases.base import CONSOLE
 
     now = datetime.now(UTC)
-    for envelope in envelopes.to_hand_over(CONSOLE, company, now):
-        if envelope.person.login == chosen.login:
-            store = wiring.envelopes()
-            print(envelopes.hand_over(CONSOLE, company, envelope.pk, store, now))
-            return
-    raise NotFound(f"no unopened sign-in password for {chosen.login}")
+    waiting = envelopes.to_hand_over(CONSOLE, company, now)
+    envelope = waiting.filter(person__login=chosen.login).first()
+    if envelope is None:
+        raise NotFound(f"no unopened sign-in password for {chosen.login}")
+    print(envelopes.hand_over(CONSOLE, company, envelope.pk, wiring.envelopes(), now))
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace, Company, Mapping[str, Runbook]], int | None]] = {

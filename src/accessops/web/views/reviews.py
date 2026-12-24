@@ -12,7 +12,7 @@ from accessops.usecases import reviews
 from accessops.usecases.base import NotFound
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_people
-from accessops.web.shown import act
+from accessops.web.shown import act, back, page_of
 
 
 def _visible(request: DeskRequest) -> QuerySet[Review]:
@@ -46,16 +46,23 @@ def review(request: DeskRequest, review_id: int) -> HttpResponse:
         raise NotFound("Такого перегляду немає серед ваших.")
     me = request.actor.person
     items = one.items.select_related("person", "grant", "decided_by")
+    undecided = items.filter(decision=ReviewItem.Decision.NONE)
+    page = page_of(
+        undecided if "left" in request.GET else items,
+        ["person__full_name", "grant__role"],
+        request.GET.get("after", ""),
+    )
     decides = one.signed_at is None and me is not None and me.pk in {one.reviewer_id, one.deputy_id}
     shown = {
         "review": one,
+        "page": page,
         # One's own access is decided by the other of the two.
         "items": [
-            (item, decides and me is not None and item.person_id != me.pk)
-            for item in items.order_by("person__full_name", "grant__role")
+            (item, decides and me is not None and item.person_id != me.pk) for item in page.rows
         ],
         "decides": decides,
-        "undecided": sum(item.decision == ReviewItem.Decision.NONE for item in items),
+        "undecided": undecided.count(),
+        "total": items.count(),
     }
     return render(request, "desk/review.html", shown)
 
@@ -63,7 +70,10 @@ def review(request: DeskRequest, review_id: int) -> HttpResponse:
 @for_people
 @require_POST
 def decide(request: DeskRequest, review_id: int) -> HttpResponse:
-    """The whole page is one form: save what was chosen, and sign if that button was pressed."""
+    """A page of the review is one form: save what was chosen on it, then stay, go on or sign.
+
+    A form of the whole review would outgrow what Django accepts: a thousand fields.
+    """
     chosen = {
         int(name.removeprefix("item-")): value == "keep"
         for name, value in request.POST.items()
@@ -73,17 +83,19 @@ def decide(request: DeskRequest, review_id: int) -> HttpResponse:
 
     @transaction.atomic
     def save() -> None:
-        now_said = dict(
-            _visible(request).filter(pk=review_id).values_list("items__pk", "items__decision")
+        said_before = dict(
+            ReviewItem.objects.filter(review__in=_visible(request), review=review_id)
+            .filter(pk__in=chosen)
+            .values_list("pk", "decision")
         )
         for item_id, keep in chosen.items():
-            if item_id not in now_said:
+            if item_id not in said_before:
                 raise NotFound("Такого рядка немає в цьому перегляді.")
-            if now_said[item_id] != ("keep" if keep else "close"):
+            if said_before[item_id] != ("keep" if keep else "close"):
                 reviews.decide_item(request.actor, item_id, keep, request.now)
 
-    address = reverse("review", args=[review_id])
-    answer = act(request, save, "Збережено.", address)
+    here = back(request, reverse("review", args=[review_id]))
+    answer = act(request, save, "Збережено.", here, back(request, here, "then"))
     if not sign:
         return answer
     # What was chosen stays saved even if the review cannot be signed yet.
@@ -91,5 +103,6 @@ def decide(request: DeskRequest, review_id: int) -> HttpResponse:
         request,
         lambda: reviews.sign(request.actor, register.company(), review_id, request.now),
         "Перегляд підписано.",
-        address,
+        here,
+        reverse("review", args=[review_id]),
     )

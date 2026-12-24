@@ -110,3 +110,6 @@ USER_LIST_MAX_BYTES = 2 * 1024 * 1024
 
 # The monitoring shows this when it reports an alert.
 ALERT_TOKEN = required("DESK_ALERT_TOKEN")
+# When everything fails at once it reports everything at once, 0.9 KB for each alert, and it does
+# not repeat a report that was refused.
+ALERTS_MAX_BYTES = 8 * 1024 * 1024

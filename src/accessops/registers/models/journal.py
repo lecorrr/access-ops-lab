@@ -68,6 +68,8 @@ class JournalEntry(models.Model):
         indexes = [
             models.Index(name="journal_entries_by_time", fields=["-at", "-id"]),
             models.Index(name="journal_entries_by_subject", fields=["subject", "-at"]),
+            models.Index(name="journal_entries_by_actor", fields=["actor", "-at"]),
+            models.Index(name="journal_entries_by_action", fields=["action", "-at"]),
         ]
 
 

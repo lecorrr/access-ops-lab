@@ -4,8 +4,9 @@
 <header class="head"><h1>{{ review.service|service }}, {{ review.period }}</h1>
   {% if review.signed_at %}{% badge "done" "підписано" %}{% else %}<p class="{% if review.due_at < now %}late{% else %}quiet{% endif %}">підписати до {{ review.due_at|day }}, {% left review.due_at %}</p>{% endif %}</header>
 <p class="lead">Чи потрібен людині цей доступ зараз? Ролі, які має кожен працівник, сюди не входять.</p>
-<form method="post" action="{% url 'decide-review' review.pk %}">{% csrf_token %}
-<section class="card">
+{% if not review.signed_at %}<p>Без рішення: {{ undecided }} із {{ total }}. Показати <a href="?left=yes">лише їх</a> або <a href="{% url 'review' review.pk %}">усі</a>.</p>{% endif %}
+<form method="post" action="{% url 'decide-review' review.pk %}">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}">
+<section class="card" id="after">
   <div class="wide"><table>
     <thead><tr><th>Людина</th><th>Посада</th><th>Роль</th><th>Чому має</th><th>Відкрито</th><th>Останній вхід</th><th>Рішення</th></tr></thead>
     <tbody>{% for item, can_decide in items %}
@@ -16,10 +17,13 @@
           <label><input type="radio" name="item-{{ item.pk }}" value="close"{% if item.decision == "close" %} checked{% endif %}> закрити</label></span>
           {% elif item.decision %}{% badge item.decision item.get_decision_display %}{% if item.decided_by %} {{ item.decided_by.full_name }}{% endif %}
           {% elif decides %}<span class="quiet">ваш доступ: вирішує інший із двох</span>{% else %}<span class="quiet">ще не вирішено</span>{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="7" class="none">Нічого переглядати: усі мають лише те, що дає стандарт кожному.</td></tr>{% endfor %}</tbody></table></div>
+    {% empty %}<tr><td colspan="7" class="none">Рядків більше немає.</td></tr>{% endfor %}</tbody></table></div>
 </section>
-{% if decides %}<p><button>Зберегти</button> <button class="main" name="sign" value="yes">Зберегти й підписати</button>
-  <span class="quiet">Після підпису закриється все, що позначено «закрити».</span></p>{% endif %}
+{% rest_of page as further %}
+{% if decides %}<p><button>Зберегти</button> {% if further %}<button class="main" name="then" value="{{ further }}">Зберегти й далі</button>
+  {% endif %}<button{% if not further %} class="main"{% endif %} name="sign" value="yes">Зберегти й підписати</button>
+  <span class="quiet">Після підпису закриється все, що позначено «закрити».</span></p>
+{% elif further %}<p><a href="{{ further }}">Далі</a></p>{% endif %}
 </form>
 {% if review.signed_at %}<p>Підписано: {{ names|pick:review.signed_by }}, {{ review.signed_at|moment }}.</p>{% endif %}
 {% endblock %}

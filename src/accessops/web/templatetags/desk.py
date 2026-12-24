@@ -19,6 +19,7 @@ from accessops.core.deadlines import days_left
 from accessops.core.money import Money
 from accessops.registers.models import Person
 from accessops.web import register as sources
+from accessops.web.shown import Page
 
 register = template.Library()  # the name Django looks for
 
@@ -150,6 +151,27 @@ def nav(context: dict[str, Any], route: str, words: str) -> SafeString:
     return format_html('<a href="{}">{}</a>', address, words)
 
 
+@register.simple_tag(takes_context=True)
+def rest_of(context: dict[str, Any], page: Page[Any], name: str = "after") -> str:
+    """The address where a long list goes on; empty at its end. Whatever else is chosen on the
+    page stays chosen."""
+    if not page.rest:
+        return ""
+    request = context["request"]
+    query = request.GET.copy()
+    query[name] = page.rest
+    return f"{request.path}?{query.urlencode()}#{name}"
+
+
+@register.simple_tag(takes_context=True)
+def more(
+    context: dict[str, Any], page: Page[Any], words: str = "Далі", name: str = "after"
+) -> SafeString:
+    """The link to the rest of a long list."""
+    address = rest_of(context, page, name)
+    return format_html('<p><a href="{}">{}</a></p>', address, words) if address else SafeString()
+
+
 @register.inclusion_tag("desk/button.html", takes_context=True)
 def button(
     context: dict[str, Any],
@@ -158,12 +180,15 @@ def button(
     *args: object,
     note: str = "",
     tone: str = "",
+    also: str = "",
 ) -> dict[str, Any]:
-    """A form with one button, and with one field if `note` names it."""
+    """A form with one button, with one field if `note` names it, and with one thing said by the
+    button itself if `also` names that."""
     return {
         "words": words,
         "address": reverse(route, args=args),
         "note": note,
         "tone": tone,
+        "also": also,
         "back": context["request"].get_full_path(),
     }

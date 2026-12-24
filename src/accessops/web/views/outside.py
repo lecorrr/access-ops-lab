@@ -84,8 +84,13 @@ def alerts(request: HttpRequest) -> HttpResponse:
     if not hmac.compare_digest(shown.encode(), f"Bearer {settings.ALERT_TOKEN}".encode()):
         log.warning("refused", extra={"path": request.path})
         return JsonResponse({"error": "this needs the key of the monitoring"}, status=401)
+    most = settings.ALERTS_MAX_BYTES
+    body = request.read(most + 1)  # `request.body` has the limit of our forms
+    if len(body) > most:
+        log.error("a report of the monitoring is too long", extra={"most_bytes": most})
+        return JsonResponse({"error": f"longer than {most} bytes"}, status=413)
     try:
-        report = _Report.model_validate_json(request.body)
+        report = _Report.model_validate_json(body)
     except ValidationError as error:
         where = ", ".join(".".join(str(part) for part in one["loc"]) for one in error.errors())
         log.error("an alert was not understood", extra={"where": where})

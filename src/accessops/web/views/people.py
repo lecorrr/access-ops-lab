@@ -14,7 +14,7 @@ from accessops.usecases.people import close_at_once
 from accessops.usecases.who import may_see_person
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_people, for_readers
-from accessops.web.shown import act, text
+from accessops.web.shown import act, page_of, text
 
 STATES = {
     "working": "працюють",
@@ -45,13 +45,19 @@ def people(request: DeskRequest) -> HttpResponse:
         found = found.filter(
             Q(full_name__icontains=words) | Q(login__icontains=words) | Q(email__icontains=words)
         )
-    open_now = Q(grants__opened_at__lte=now, grants__closed_at=None) & (
-        Q(grants__expires_at=None) | Q(grants__expires_at__gt=now)
+    page = page_of(found.select_related("manager"), ["full_name"], request.GET.get("after", ""))
+    held = Grant.objects.filter(open_grants(now), person__in=page.rows, opened_at__lte=now)
+    services = dict(
+        held.order_by().values_list("person").annotate(count=Count("service", distinct=True))
     )
-    found = found.annotate(
-        services=Count("grants__service", filter=open_now, distinct=True)
-    ).select_related("manager")
-    shown = {"people": found, "state": state, "states": STATES, "words": words}
+    shown = {
+        "page": page,
+        "people": [(one, services.get(one.pk, 0)) for one in page.rows],
+        "total": found.count(),
+        "state": state,
+        "states": STATES,
+        "words": words,
+    }
     return render(request, "desk/people.html", shown)
 
 

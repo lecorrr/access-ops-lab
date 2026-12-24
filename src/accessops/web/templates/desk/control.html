@@ -3,7 +3,7 @@
 {% block main %}
 <p class="quiet"><a href="{% url 'controls' %}">Перевірки</a></p>
 <h1>{{ control.name }}</h1>
-<p class="lead">{{ control.why }}. За розкладом: {{ control.when.text }}.</p>
+<p class="lead" id="after">{{ control.why }}. За розкладом: {{ control.when.text }}.</p>
 {% for run in runs.rows %}
 <section class="card">
   <header class="head"><h2>{{ run.started_at|moment }}</h2>{% badge run.outcome run.get_outcome_display %}</header>
@@ -12,5 +12,5 @@
   {% if run.evidence %}<details><summary>Подробиці</summary><pre>{{ run.evidence|pretty }}</pre></details>{% endif %}
 </section>
 {% empty %}<p>Ще не запускали.</p>{% endfor %}
-{% if runs.older %}<p><a href="?before={{ runs.older|urlencode }}">Давніші</a></p>{% endif %}
+{% more runs "Давніші" %}
 {% endblock %}

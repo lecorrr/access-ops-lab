@@ -12,18 +12,16 @@ from accessops.usecases.base import NotFound
 from accessops.usecases.who import may_see_incident
 from accessops.web import register
 from accessops.web.door import DeskRequest, for_operators, for_people, for_readers
-from accessops.web.shown import act, newest_first, text
+from accessops.web.shown import act, page_of, text
 
 
 @for_readers
 @require_GET
 def list_incidents(request: DeskRequest) -> HttpResponse:
-    rows = Incident.objects.select_related("taken_by")
+    closed = Incident.objects.exclude(closed_at=None)
     shown = {
-        "open": rows.filter(closed_at=None).order_by("respond_by"),
-        "closed": newest_first(
-            rows.exclude(closed_at=None), "opened_at", request.GET.get("before", ""), size=30
-        ),
+        "open": incidents.troubles(),
+        "closed": page_of(closed, ["-opened_at"], request.GET.get("after", ""), size=30),
     }
     return render(request, "desk/incidents.html", shown)
 
@@ -40,6 +38,7 @@ def incident(request: DeskRequest, incident_id: int) -> HttpResponse:
         "one": one,
         "notes": one.notes.order_by("at", "id"),
         "earlier": earlier.exclude(closed_at=None).order_by("-closed_at")[:5],
+        "alike": 0 if one.closed_at else incidents.alike(one),
         "runbook": register.runbooks().get(one.runbook),
         "may_note": request.actor.is_operator or one.escalated_to == request.actor.login,
     }
@@ -53,9 +52,10 @@ def _incident_page(incident_id: int) -> str:
 @for_operators
 @require_POST
 def take(request: DeskRequest, incident_id: int) -> HttpResponse:
+    with_alike = "alike" in request.POST
     return act(
         request,
-        lambda: incidents.take(request.actor, incident_id, request.now),
+        lambda: incidents.take(request.actor, incident_id, request.now, with_alike),
         "Інцидент ваш. Почніть із першого кроку.",
         _incident_page(incident_id),
     )
@@ -91,10 +91,11 @@ def escalate(request: DeskRequest, incident_id: int) -> HttpResponse:
 @require_POST
 def close(request: DeskRequest, incident_id: int) -> HttpResponse:
     what = text(request, "note")
+    with_alike = "alike" in request.POST
     return act(
         request,
-        lambda: incidents.close_incident(request.actor, incident_id, what, request.now),
-        "Інцидент закрито.",
+        lambda: incidents.close_incident(request.actor, incident_id, what, request.now, with_alike),
+        "Закрито разом із такими самими." if with_alike else "Інцидент закрито.",
         _incident_page(incident_id),
     )
 
@@ -121,10 +122,10 @@ def control(request: DeskRequest, control_id: str) -> HttpResponse:
     found = next((one for one in register.company().controls if one.id == control_id), None)
     if found is None:
         raise NotFound("Такої перевірки немає в реєстрі.")
-    runs = newest_first(
+    runs = page_of(
         ControlRun.objects.filter(control=control_id),
-        "started_at",
-        request.GET.get("before", ""),
+        ["-started_at"],
+        request.GET.get("after", ""),
         size=20,
     )
     return render(request, "desk/control.html", {"control": found, "runs": runs})
@@ -144,7 +145,7 @@ def ask_control(request: DeskRequest, control_id: str) -> HttpResponse:
 @for_readers
 @require_GET
 def list_orders(request: DeskRequest) -> HttpResponse:
-    page = newest_first(Order.objects.all(), "asked_at", request.GET.get("before", ""))
+    page = page_of(Order.objects.all(), ["-asked_at"], request.GET.get("after", ""))
     return render(request, "desk/orders.html", {"page": page})
 
 
@@ -155,9 +156,7 @@ def list_orders(request: DeskRequest) -> HttpResponse:
 @require_GET
 def journal(request: DeskRequest) -> HttpResponse:
     words = request.GET.get("q", "").strip()[:100]
-    rows = JournalEntry.objects.all()
-    if words:
-        # Exact names, which the indexes serve. The journal is the one table that keeps growing.
-        rows = rows.filter(Q(subject=words) | Q(actor=words) | Q(action=words))
-    page = newest_first(rows, "at", request.GET.get("before", ""))
+    # Exact names, which the indexes serve. The journal is the one table that keeps growing.
+    ways = [Q(subject=words), Q(actor=words), Q(action=words)] if words else [Q()]
+    page = page_of(JournalEntry.objects.all(), ["-at"], request.GET.get("after", ""), ways=ways)
     return render(request, "desk/journal.html", {"page": page, "words": words})
