@@ -7,7 +7,8 @@ from typing import Any
 
 from accessops import __version__
 
-_STANDARD = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
+# Django adds the whole request, and the address of a sign-in has a one-time code in it.
+_LEFT_OUT = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName", "request"}
 
 
 class JsonLines(logging.Formatter):
@@ -26,14 +27,14 @@ class JsonLines(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        line |= {name: value for name, value in vars(record).items() if name not in _STANDARD}
+        line |= {name: value for name, value in vars(record).items() if name not in _LEFT_OUT}
         if record.exc_info:
             line["error"] = self.formatException(record.exc_info)
         return json.dumps(line, ensure_ascii=False, default=str)
 
 
 def configuration(service: str, level: str = "INFO") -> dict[str, Any]:
-    """For Django's LOGGING: everything goes to the standard output."""
+    """For Django and for gunicorn: everything goes to the standard output."""
     return {
         "version": 1,
         "disable_existing_loggers": False,
@@ -50,5 +51,7 @@ def configuration(service: str, level: str = "INFO") -> dict[str, Any]:
             # One line for every call to a service, with its address, is noise.
             "httpx": {"level": "WARNING"},
             "httpcore": {"level": "WARNING"},
+            # gunicorn gives this one a handler of its own, which this replaces.
+            "gunicorn.error": {"handlers": ["stdout"], "propagate": False},
         },
     }

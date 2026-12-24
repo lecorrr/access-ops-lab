@@ -5,7 +5,7 @@ import pytest
 from accessops.core.access import Account
 from accessops.registers.models import Finding, Grant, Notice, Order, OrderKind
 from accessops.usecases import orders
-from accessops.usecases.base import DeskError, NotAllowed
+from accessops.usecases.base import CONSOLE, DESK_CHANNEL, DeskError, NotAllowed
 from accessops.usecases.people import SyncRefused
 from tests.world import DEVELOPER, OPERATOR, SECURITY, SELLER, World
 
@@ -53,6 +53,18 @@ def test_a_new_password_goes_into_an_envelope_and_not_into_the_answer(settled: W
     assert order.status == "done"
     assert password not in order.result
     assert settled.envelopes.take(f"{DEVELOPER}/code") == password
+
+
+def test_the_console_can_order_when_no_operator_can_sign_in(settled: World) -> None:
+    orders.place(CONSOLE, OrderKind.RESET_PASSWORD, settled.now, "login", OPERATOR)
+    carry_out(settled)
+    assert Order.objects.get().status == "done"
+    assert settled.journal("account.password_reset") == [OPERATOR]
+
+    orders.place(CONSOLE, OrderKind.RESET_PASSWORD, settled.now, "login", "nobody.here")
+    carry_out(settled)
+    # The console has no messages of its own to read.
+    assert any("Активного запису" in text for text in settled.told(DESK_CHANNEL))
 
 
 def test_held_closures_happen_once_an_operator_confirms_them(settled: World) -> None:

@@ -22,6 +22,8 @@ from accessops.registers.models import (
 )
 from accessops.usecases import accounts, backups, credentials, people
 from accessops.usecases.base import (
+    CONSOLE,
+    DESK_CHANNEL,
     Actor,
     Busy,
     DeskError,
@@ -88,11 +90,14 @@ def _carry_out_one(order: Order, company: Company, outside: Outside, clock: Cloc
     order.save(update_fields=["status", "result", "finished_at"])
     if order.status == Order.Status.FAILED:
         what = " ".join(filter(None, [order.get_kind_display(), order.service]))
-        tell(order.asked_by, f"Не вдалося: {what}. {order.result}", order.finished_at)
+        reader = DESK_CHANNEL if order.asked_by == CONSOLE.login else order.asked_by
+        tell(reader, f"Не вдалося: {what}. {order.result}", order.finished_at)
 
 
 def _who_asked(order: Order, company: Company, now: datetime) -> Actor:
     """The operator, if they still are one: an order can wait while the runner is down."""
+    if order.asked_by == CONSOLE.login:
+        return CONSOLE
     person = Person.objects.filter(login=order.asked_by).first()
     still = (
         person is not None

@@ -37,7 +37,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
-    networks: [databases]
+    networks: [databases, registers]
 
   keycloak:
     <<: *service
@@ -275,7 +275,43 @@ services:
     mem_limit: 256m
     depends_on:
       postgres: { condition: service_healthy }
-    networks: [databases]
+    networks: [registers]
+
+  # The only thing that people open. It has its tables, the sign-in service and the envelopes,
+  # and no key of any service that the desk looks after.
+  web:
+    <<: *service
+    image: access-ops-lab/web:${DESK_VERSION:-dev}
+    build: { context: ., target: web }
+    environment:
+      DESK_SERVICE: web
+      DESK_SECRET_KEY: ${DESK_SECRET_KEY}
+      DESK_DB_HOST: postgres
+      DESK_DB_PASSWORD: ${DB_APP_PASSWORD}
+      DESK_OPENBAO_URL: http://openbao:8200
+      DESK_OPENBAO_ROLE_ID: ${OPENBAO_WEB_ROLE_ID}
+      DESK_OPENBAO_SECRET_ID: ${OPENBAO_WEB_SECRET_ID}
+      DESK_SIGN_IN_URL: http://localhost:8401/realms/dzvin
+      DESK_SIGN_IN_URL_INSIDE: http://keycloak:8080/realms/dzvin
+      DESK_OIDC_CLIENT_SECRET: ${DESK_OIDC_CLIENT_SECRET}
+      DESK_ALERT_TOKEN: ${DESK_ALERT_TOKEN}
+      # The last name is what the monitoring calls it by.
+      DESK_HOSTS: localhost,127.0.0.1,web
+      # Only here, where everything is on one machine. Anywhere else a proxy ends the TLS.
+      DESK_HTTPS: "false"
+    ports: ["127.0.0.1:8400:8000"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 4
+      start_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [registers, pages]
 
   runner:
     <<: *service
@@ -362,10 +398,11 @@ volumes:
   backup-data:
   runner-work:
 
-# Who can reach whom. The pages, the only thing people open, see their tables, the sign-in
-# service and the envelopes, and none of the services that the desk manages.
+# Who can reach whom. The pages see the tables of the desk, the sign-in service and the envelopes.
+# They share no network with the other services, not even the one these reach PostgreSQL by.
 networks:
   databases:
+  registers:
   services:
   pages:
   backups:

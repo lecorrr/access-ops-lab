@@ -51,7 +51,10 @@ def _parser() -> argparse.ArgumentParser:
     users = add("import-users", "take the user list exported from a service without an API")
     users.add_argument("service")
     users.add_argument("file", type=Path, help="a CSV file, or - for the standard input")
-    hand = add("hand-over", "print somebody's first sign-in password, once")
+    new = add("new-password", "order a new sign-in password, when no operator can sign in")
+    new.add_argument("login")
+    # Only the key of the pages opens envelopes, so this one works in their container.
+    hand = add("hand-over", "print somebody's first sign-in password, once (in the web container)")
     hand.add_argument("login")
     return parser
 
@@ -91,10 +94,10 @@ def _prepare_backups(
 
 
 def _ask(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]) -> None:
-    from accessops.usecases.base import RUNNER
+    from accessops.usecases.base import CONSOLE
     from accessops.usecases.controls import ask_to_run
 
-    ask_to_run(RUNNER, company, chosen.control, datetime.now(UTC))
+    ask_to_run(CONSOLE, company, chosen.control, datetime.now(UTC))
     print(f"asked the runner for {chosen.control}")
 
 
@@ -103,14 +106,27 @@ def _import_users(
 ) -> None:
     from accessops.connectors.tables import parse_users
     from accessops.usecases import by_hand
-    from accessops.usecases.base import RUNNER
+    from accessops.usecases.base import CONSOLE
 
     from_input = str(chosen.file) == "-"
     text = sys.stdin.read() if from_input else chosen.file.read_text(encoding="utf-8")
     accounts = parse_users(chosen.file.name, text)
-    outcome = by_hand.import_list(RUNNER, company, chosen.service, accounts, datetime.now(UTC))
+    outcome = by_hand.import_list(CONSOLE, company, chosen.service, accounts, datetime.now(UTC))
     print(f"{chosen.service}: {len(accounts)} accounts, {outcome.waiting} tasks, "
           f"{outcome.findings} findings")  # fmt: skip
+
+
+def _new_password(
+    chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]
+) -> None:
+    """The way back in when the only operators have lost their passwords or let them expire."""
+    from accessops.registers.models import OrderKind
+    from accessops.usecases import orders
+    from accessops.usecases.base import CONSOLE
+
+    service = company.about.sign_in
+    orders.place(CONSOLE, OrderKind.RESET_PASSWORD, datetime.now(UTC), service, chosen.login)
+    print(f"the runner makes it now; then, in the web container: hand-over {chosen.login}")
 
 
 def _hand_over(
@@ -119,13 +135,13 @@ def _hand_over(
     """For the very first operator, when nobody can sign in yet to hand over anything."""
     from accessops import wiring
     from accessops.usecases import envelopes
-    from accessops.usecases.base import RUNNER
+    from accessops.usecases.base import CONSOLE
 
     now = datetime.now(UTC)
-    for envelope in envelopes.to_hand_over(RUNNER, company, now):
+    for envelope in envelopes.to_hand_over(CONSOLE, company, now):
         if envelope.person.login == chosen.login:
             store = wiring.envelopes()
-            print(envelopes.hand_over(RUNNER, company, envelope.pk, store, now))
+            print(envelopes.hand_over(CONSOLE, company, envelope.pk, store, now))
             return
     raise NotFound(f"no unopened sign-in password for {chosen.login}")
 
@@ -137,5 +153,6 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Company, Mapping[str, Runbook]
     "prepare-backups": _prepare_backups,
     "ask": _ask,
     "import-users": _import_users,
+    "new-password": _new_password,
     "hand-over": _hand_over,
 }

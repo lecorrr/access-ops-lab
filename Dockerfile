@@ -37,14 +37,18 @@ COPY --from=build /app/.venv /app/.venv
 COPY company /app/company
 COPY docs/uk/runbooks /app/runbooks
 ENV PATH=/app/.venv/bin:$PATH \
-    DJANGO_SETTINGS_MODULE=accessops.settings \
     DESK_COMPANY_DIR=/app/company \
     DESK_RUNBOOKS_DIR=/app/runbooks
 WORKDIR /app
 
 FROM desk AS web
+ENV DESK_STATIC_DIR=/app/static
+# Collecting the style sheets loads the settings, which want values. None of these is a secret.
+RUN DJANGO_SETTINGS_MODULE=accessops.web.settings DESK_SIGN_IN_URL=http://none \
+    DESK_SECRET_KEY=none DESK_DB_PASSWORD=none DESK_OIDC_CLIENT_SECRET=none DESK_ALERT_TOKEN=none \
+    django-admin collectstatic --no-input
 USER 10001:10001
-EXPOSE 8000
+EXPOSE 8000 9103
 CMD ["gunicorn", "accessops.web.wsgi:application", "--config", "python:accessops.web.gunicorn"]
 
 FROM desk AS runner

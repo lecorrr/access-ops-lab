@@ -14,6 +14,7 @@ from accessops.registers.models import JournalEntry, Notice, Person
 from accessops.usecases.errors import Busy, DeskError, NotAllowed, NotFound
 
 __all__ = [
+    "CONSOLE",
     "DESK_CHANNEL",
     "RUNNER",
     "Actor",
@@ -52,7 +53,9 @@ class Actor:
         return self.person is not None and self.person.pk == person.pk
 
 
-RUNNER = Actor("runner", is_operator=True)
+# Neither is a login: those are made of two names with a dot between them.
+RUNNER = Actor("runner", is_operator=True)  # the regular duties
+CONSOLE = Actor("console", is_operator=True)  # whoever types commands on the server
 
 
 def need_operator(actor: Actor) -> None:

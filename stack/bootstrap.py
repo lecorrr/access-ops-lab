@@ -130,6 +130,10 @@ def keycloak(env: dict[str, str], kept: BaoSecrets) -> None:
     realm.call("PUT", f"/admin/realms/{REALM}", json=settings)
     for group in GROUPS:
         realm.call("POST", f"/admin/realms/{REALM}/groups", 409, json={"name": group})
+    # An operator is made to set up a second factor and must not be able to take it away again.
+    actions = f"/admin/realms/{REALM}/authentication/required-actions"
+    removal = realm.call("GET", f"{actions}/delete_credential").json()
+    realm.call("PUT", f"{actions}/delete_credential", json=removal | {"enabled": False})
     _sign_in_client(realm, env["DESK_OIDC_CLIENT_SECRET"])
     _connector_client(realm, kept)
 
@@ -148,7 +152,7 @@ def _sign_in_client(realm: Realm, secret: str) -> None:
         "webOrigins": [],
         "attributes": {
             "pkce.code.challenge.method": "S256",
-            "post.logout.redirect.uris": f"{DESK}/signed-out",
+            "post.logout.redirect.uris": f"{DESK}/signed-out/",
         },
         "protocolMappers": [
             {
