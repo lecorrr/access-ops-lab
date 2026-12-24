@@ -17,9 +17,9 @@ VERSION ?= $(shell git describe --tags --always --dirty)
 WHO ?= artur.zinchenko
 
 help:
-	@echo "The lab (needs Docker and uv; about 4 GB of memory):"
+	@echo "The lab (needs Docker and uv; about 3 GB of memory):"
 	@echo "  up           build and start everything, and give the desk its accounts in the services"
-	@echo "  day          play one working day through the pages; about six minutes"
+	@echo "  day          play one working day through the pages; about five minutes"
 	@echo "  who          how to sign in as somebody from that day: make who WHO=roman.bondar"
 	@echo "  logs         follow the logs of the desk"
 	@echo "  down         stop everything; the data stays"
@@ -47,6 +47,7 @@ format:
 check: test-db
 	uv run ruff format --check .
 	uv run ruff check .
+	uv run shellcheck scripts/*.sh stack/postgres/*.sh
 	uv run lint-imports
 	uv run mypy
 	DJANGO_SETTINGS_MODULE=tests.settings uv run python -m django makemigrations --check --dry-run
@@ -60,11 +61,9 @@ check: test-db
 test: test-db
 	uv run pytest --numprocesses auto
 
-# The tests want a real PostgreSQL. In the pipeline it is there already.
+# The tests want a real PostgreSQL.
 test-db:
-ifndef CI
 	@$(COMPOSE) --file tests/compose.yaml up --detach --wait --quiet-pull
-endif
 
 docs:
 	@$(READER) docs $(PAGE)

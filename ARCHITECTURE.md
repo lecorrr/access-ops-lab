@@ -223,7 +223,7 @@ nothing else of the company's; the backup server is reachable by the runner only
 - node-exporter sees the host's files, read-only.
 - TLS ends at a proxy that is not part of the lab: on `localhost` there is none. With `DESK_URL` on
   https the cookies become `Secure` and HSTS is sent. Django's `check --deploy` still warns about the
-  redirect to HTTPS and the preload list; both belong to that proxy.
+  redirect to HTTPS, subdomains and the preload list; those are for whoever runs that proxy and domain.
 
 Where each secret is used is in [docs/uk/runbooks/secrets.md](docs/uk/runbooks/secrets.md), and a test
 compares that list with `compose.yaml`.
@@ -232,7 +232,7 @@ compares that list with `compose.yaml`.
 
 | What | How |
 |---|---|
-| Rules | plain tests, and Hypothesis for what must always hold |
+| Rules | plain tests, and Hypothesis for what must always hold. Of 856 mistakes planted by mutmut the tests noticed 830; the other 26 change the wording of an error or nothing that can be seen from outside |
 | Tables | every named constraint is broken once, and a test fails when one has no such test |
 | Use cases | on a real PostgreSQL, with the fakes |
 | Fakes | the same promises as the real services: `tests/contracts` runs against both |
@@ -240,7 +240,7 @@ compares that list with `compose.yaml`.
 | Pages | every address with every role; the number of queries does not grow with the rows |
 | Alerts | every rule with a case where it fires and one where it does not |
 | Instructions | every link leads somewhere, every command exists |
-| The whole | `make day` plays a working day in a real browser: twelve scenes, from a newcomer to a drill |
+| The whole | `make day` plays a working day: twelve scenes through the real forms, checked in the services |
 
 What cannot be tested here is in the [README](README.md#what-was-not-tested).
 

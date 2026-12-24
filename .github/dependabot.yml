@@ -1,0 +1,37 @@
+# Weekly pull requests with updates, through the same checks as any change. A release is taken once
+# it is a week old: poisoned ones are usually caught within days.
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Kyiv }
+    cooldown: { default-days: 7 }
+    groups:
+      python: { update-types: [minor, patch] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Kyiv }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+
+  # Python goes with .python-version, and uv with the pipeline, so both move by hand. PostgreSQL 19
+  # needs a pg_dump of 19 in the runner first, and the data has to be dumped and loaded.
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Kyiv }
+    cooldown: { default-days: 7 }
+    ignore:
+      - { dependency-name: python, update-types: [version-update:semver-major, version-update:semver-minor] }
+      - { dependency-name: astral/uv }
+      - { dependency-name: postgres, update-types: [version-update:semver-major] }
+
+  # The pipeline plays the whole day against a new version of a service before anybody merges it.
+  - package-ecosystem: docker-compose
+    directories: [/, /tests]
+    schedule: { interval: weekly, day: monday, time: "05:00", timezone: Europe/Kyiv }
+    cooldown: { default-days: 7 }
+    ignore:
+      - { dependency-name: postgres, update-types: [version-update:semver-major] }

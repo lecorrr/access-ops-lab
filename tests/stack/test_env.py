@@ -47,6 +47,14 @@ def gitea(monkeypatch: pytest.MonkeyPatch) -> Gitea:
     return server
 
 
+def test_the_example_names_everything_and_holds_no_value() -> None:
+    lines = (ROOT / ".env.example").read_text().splitlines()
+    named = [line for line in lines if line and not line.startswith("#")]
+    versions = {"DESK_VERSION", "DESK_PREVIOUS_VERSION"}
+    expected = {*make_env.GENERATED, new_secrets.HOOK, *versions}
+    assert sorted(named) == sorted(f"{name}=" for name in expected)
+
+
 def rows(section: str) -> dict[str, set[str]]:
     """The first and the last column of a table in the list of secrets, only what is `quoted`."""
     text = (ROOT / "docs/uk/runbooks/secrets.md").read_text()
