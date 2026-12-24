@@ -6,6 +6,7 @@
 #                                              docker compose exec runner accessops restic snapshots
 #   scripts/restore.sh --back mattermost       what was there before the restore, once more
 #   scripts/restore.sh --forget mattermost     delete what was there before
+#   scripts/restore.sh --all                   everything, on a new server that has nothing yet
 #
 # What was there stays beside the restored data under another name, so a restore that was a
 # mistake can be taken back. The desk itself cannot do any of this: it only reads live databases.
@@ -14,11 +15,16 @@ cd "$(dirname "$0")/.."
 
 readonly WAIT_SECONDS=180
 readonly FETCHED=/work/restore # in the volume of the runner
+readonly ALL=(gitea grafana keycloak mattermost desk)
 
 die() {
   echo "restore: $*" >&2
   exit 1
 }
+
+# A deploy or a second restore would pull the same containers from under this one.
+exec 9<stack
+flock --nonblock 9 || die "another restore or a deploy is running"
 
 know() { # SERVICE: which containers use it, and which database it lives in
   service=$1
@@ -34,45 +40,14 @@ in_runner() { # COMMAND..., in a container of its own, because the runner may be
   docker compose run --rm --no-deps -T runner "$@"
 }
 
-# Three names beside Gitea's own folders, so that a step that broke off can simply be repeated:
-#   before-restore        everything that was there, and complete
-#   before-restore.part   the same on its way there or back
-#   thrown-away           what a copy had brought, on its way out
 gitea_files() { # aside | back | forget
-  docker compose run --rm --no-deps -T --entrypoint sh gitea -s "$1" <<'SCRIPT'
-set -eu
-cd /var/lib/gitea
-move() { # FROM TO
-  for one in "$1"/* "$1"/.[!.]*; do
-    case ${one##*/} in before-restore* | thrown-away) continue ;; esac
-    [ ! -e "$one" ] || mv "$one" "$2"/
-  done
-}
-case $1 in
-  aside)
-    mkdir before-restore.part
-    move . before-restore.part
-    mv before-restore.part before-restore
-    ;;
-  back)
-    if [ -d before-restore ]; then
-      mkdir -p thrown-away
-      move . thrown-away
-      mv before-restore before-restore.part
-    fi
-    if [ -d before-restore.part ]; then
-      move before-restore.part .
-      rmdir before-restore.part
-    fi
-    rm -rf thrown-away
-    ;;
-  forget) rm -rf before-restore ;;
-esac
-SCRIPT
+  docker compose run --rm --no-deps -T --entrypoint sh gitea -s "$1" /var/lib/gitea \
+    <scripts/gitea-files.sh
 }
 
-sql() { # STATEMENT
-  docker compose exec -T postgres psql -U postgres -qAt -v ON_ERROR_STOP=1 -c "$1"
+sql() { # STATEMENT [DATABASE]
+  docker compose exec -T -e PGOPTIONS="-c client_min_messages=warning" postgres \
+    psql -U postgres -qAt -v ON_ERROR_STOP=1 -d "${2:-postgres}" -c "$1"
 }
 
 exists() { # DATABASE
@@ -99,6 +74,8 @@ bring_in() {
   in_runner cat "$FETCHED/$service/databases/$database.dump" |
     docker compose exec -T postgres \
       pg_restore -U postgres --create --exit-on-error --dbname postgres || return 1
+  # The copy may come from an older version of the desk.
+  [ "$service" != desk ] || docker compose run --rm --no-deps -T migrate || return 1
   [ "$service" != gitea ] || in_runner tar -C "$FETCHED/gitea/files/gitea" -cf - . |
     docker compose run --rm --no-deps -T --entrypoint tar gitea -C /var/lib/gitea -xf -
 }
@@ -129,9 +106,36 @@ restore() { # SNAPSHOT or nothing
   # The copy may be older than the password that the desk uses there now.
   uv run stack/bootstrap.py
   docker compose up --detach --wait
+  # And it knows nothing of the accounts that were opened or closed since.
+  docker compose exec -T runner accessops ask access
+}
+
+restore_all() {
+  local tables name
+  docker compose up --detach --wait postgres backup-server
+  for name in "${ALL[@]}"; do
+    know "$name"
+    tables=$(sql "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'" "$database")
+    [ "$tables" = 0 ] || die "$name is not empty here ($tables tables), so this is not a new server"
+  done
+  SECONDS=0
+  for name in "${ALL[@]}"; do
+    know "$name"
+    in_runner accessops fetch-copy "$name" || die "there is no good copy of $name"
+    sql "DROP DATABASE \"$database\""
+    bring_in || die "$name did not come back; empty the volumes of this server and start again"
+  done
+  in_runner rm -rf "$FETCHED"
+  make --old-file=images up
+  docker compose exec -T runner accessops ask access
+  echo "restore: everything is back after $SECONDS s"
 }
 
 case ${1:-} in
+  --all)
+    [ $# -eq 1 ] || die "--all goes alone"
+    restore_all
+    ;;
   --back)
     [ $# -eq 2 ] || die "say which service"
     know "$2"

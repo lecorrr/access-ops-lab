@@ -102,10 +102,12 @@ class Day:
             self.lab.enter_gitea(who.login, self._from_envelope(who, "Gitea"), chosen)
             self.memory.put(who.login, "gitea", chosen)
         first = self.memory.get(who.login, "mattermost")
-        if not first:
+        session = first and self.lab.enter_mattermost(who.login, first)
+        if not session:  # a new person, or a restore from an old copy has made the account anew
             first = self._from_envelope(who, "Mattermost")
             self.memory.put(who.login, "mattermost", first)
-        self.chats[who.login] = self.lab.enter_mattermost(who.login, first)
+            session = self.lab.enter_mattermost(who.login, first)
+        self.chats[who.login] = session
 
     def _from_envelope(self, who: Colleague, service: str) -> str:
         def waits() -> bool:

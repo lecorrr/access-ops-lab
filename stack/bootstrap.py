@@ -339,13 +339,27 @@ def alert_hook(env: dict[str, str], kept: BaoSecrets) -> None:
 
 def backup_role(env: dict[str, str], kept: BaoSecrets) -> None:
     path = "ops/databases/backup"
-    if stored(kept, path):
+    if _reads_databases(stored(kept, path)):
         return
     password = secrets.token_urlsafe(32)  # letters, digits, - and _: safe between the quotes
     statement = f"ALTER ROLE backup PASSWORD '{password}';\n"
     compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-q",
             text=statement)  # fmt: skip
     store(kept, path, {"current": password})
+
+
+def _reads_databases(password: str) -> bool:
+    """Asked over the network, as the runner does: on 127.0.0.1 any password is good enough."""
+    if not password:
+        return False
+    ask = "psql --host postgres --username backup --dbname gitea --command 'SELECT 1'"
+    try:
+        compose("exec", "-T", "postgres", "sh", text=f"PGPASSWORD='{password}' {ask}")
+    except RuntimeError as error:
+        if "password authentication failed" in str(error):
+            return False
+        raise
+    return True
 
 
 STEPS: dict[str, Callable[[dict[str, str], BaoSecrets], None]] = {

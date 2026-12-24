@@ -121,9 +121,11 @@ class Lab:
         change.raise_for_status()
 
     def enter_mattermost(self, login: str, password: str) -> str:
-        """The token of a new session."""
+        """The token of a new session, or nothing when the password is not the right one."""
         url = f"{self.address('mattermost')}/api/v4/users/login"
         answer = self.http.post(url, json={"login_id": login, "password": password})
+        if answer.status_code == 401:
+            return ""
         return str(answer.raise_for_status().headers["token"])
 
     def mattermost_knows(self, token: str) -> bool:

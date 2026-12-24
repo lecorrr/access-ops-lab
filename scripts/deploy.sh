@@ -17,6 +17,10 @@ die() {
   exit 1
 }
 
+# A restore or a second deploy would pull the same containers from under this one.
+exec 9<stack
+flock --nonblock 9 || die "another deploy or a restore is running"
+
 setting() { # NAME, its value in .env or nothing
   sed -n "s/^$1=//p" .env
 }
