@@ -5,14 +5,14 @@ real services it looks after. At any moment it can say who has access to what an
 what that costs, what runs out next, who still knows which password, and whether last night's backup
 can be restored.
 
-About 12,000 lines of Python, no JavaScript, one database. It is built for one server and a company
-of tens to a few hundred people.
+About 12,500 lines of Python, no JavaScript, one database. It is built for one server and a company
+of tens to a few hundred people, and it was measured with 2,000.
 
 ## The whole of it
 
 ```mermaid
 flowchart TB
-  company([the whole company]) --> web
+  company([the whole company]) --> front[front<br>waits for slow<br>visitors] --> web
   monitoring[Prometheus,<br>Alertmanager] -- alerts --> web
 
   subgraph desk [the desk]
@@ -29,10 +29,10 @@ flowchart TB
   runner -- dates --> outside([certificates,<br>domain registry])
 ```
 
-`docker compose` runs 16 containers: PostgreSQL, Keycloak, Gitea, Mattermost, Grafana, OpenBao, the
+`docker compose` runs 17 containers: PostgreSQL, Keycloak, Gitea, Mattermost, Grafana, OpenBao, the
 backup server, the throwaway database, a stand-in for the outside world (two sites with certificates
-and a domain registry), Prometheus, Alertmanager, two exporters, and the desk's own three: `migrate`
-(runs once per deploy), `runner` and `web`.
+and a domain registry), Prometheus, Alertmanager, two exporters, the proxy in front of the pages
+(`front`, Caddy), and the desk's own three: `migrate` (runs once per deploy), `runner` and `web`.
 
 ## The ideas behind it
 
@@ -42,8 +42,10 @@ grants, approvals, results and the journal are rows. Neither copies the other, s
 Both `company/` and the runbooks are part of the image: a change in them is a deploy.
 
 **The desk compares, it does not remember to do things.** Every half hour it works out which accounts
-should exist and compares that with the ones that do. A step that failed, a role raised behind its back,
-an account made by hand: all of it shows up as a difference, with no special case for any of it.
+should exist and compares that with the ones that do. A role raised behind its back, an account made by
+hand, a refusal: all of it shows up as a difference, with no special case for any of it. There is one that
+does not show: a service did what it was asked, and its answer got lost. So a step that failed is done
+again until the service says yes, even when the account looks right by then.
 
 **A service without an API is not a second-class one.** What the desk would do itself becomes a task for
 a person, with the clicks written beside it. The person's word is believed until the next exported user
@@ -102,8 +104,26 @@ silently repeated.
 ### Messages
 
 They are rows first and posts later, so a crash loses none; after one, a message may arrive twice. What
-waits for one reader goes out as one post. When the chat is down nothing is given up: all of it goes out
-when the chat is back.
+waits for one reader goes out as one post, and urgent ones overtake the others: an alert does not stand
+behind the greetings of two hundred newcomers. When the chat is down nothing is given up: all of it goes
+out when the chat is back.
+
+### When there is a lot of everything
+
+`make load` fills the company up to 250, or 2,000, and holds the desk to what follows.
+
+| What grows | What keeps it in hand |
+|---|---|
+| Journal, runs of the duties, grants | The journal shows fifty rows and goes on by key, not by counting. What is not shown is not read, and neither are old runs behind the last one of a duty; `tests/web/test_growth.py` counts the rows that PostgreSQL touched |
+| People and their accounts | Lists have a search. A review is saved page by page, and signing it needs every row decided |
+| Alerts | A report may have 8 MB, about 9,000 alerts. More than ten of a kind are one message and one line on the pages, and are taken and closed together |
+| Refusals of a service | A full service is not asked about the next person in the same comparison, and a silent one not after three answers that did not come. A refusal that repeats is written down once |
+| Visitors | `front` reads a request to its end before the desk hears of it, and takes the answer away at once. The eight threads of the desk work, they do not wait |
+| Accounts closed in one run | The policy's limits, and a person who confirms |
+
+One process gives about 70 pages a second here, which is 250 people opening one every three or four
+seconds. The next step would be a second process, and then their numbers for Prometheus have to be added
+up.
 
 ## The main paths
 
@@ -152,8 +172,8 @@ engineer on call is told.
 
 | Boundary | What crosses it | Guard |
 |---|---|---|
-| browser → `web` | everything people do | sign-in by Keycloak, the door, CSRF tokens |
-| Alertmanager → `web` | alerts | a bearer token, a schema, 256 KB at most |
+| browser → `front` → `web` | everything people do | whole requests only, 4 MB at most; sign-in by Keycloak, the door, CSRF tokens |
+| Alertmanager → `web` | alerts | a bearer token, a schema, 8 MB at most |
 | `web` → registers | reads and writes | a role that cannot change tables or rewrite the journal |
 | `runner` → services | accounts, dumps | one account per service, passwords in OpenBao, timeouts |
 | HR and user lists → desk | CSV | parsed once, refused as a whole, never a partial import |
@@ -173,9 +193,10 @@ what. The emergency account lets keepers in and out and reads nothing itself.
 noticing. The library that signs people in does not check whom a token was issued by or for, and recognises
 people by email; `web/sign_in.py` closes both.
 
-**Networks** are split by what has to talk to what. `web` reaches the registers, Keycloak, OpenBao and the
-monitoring, and neither Gitea, Mattermost and Grafana nor the backups. The backup server is reached by the
-runner and by the monitoring.
+**Networks** are split by what has to talk to what. `front` is the only way in for people, and it reaches
+the pages and nothing else. `web` reaches the registers, Keycloak, OpenBao and the monitoring, and neither
+Gitea, Mattermost and Grafana nor the backups. The backup server is reached by the runner and by the
+monitoring.
 
 ### What can go wrong
 
@@ -192,6 +213,7 @@ runner and by the monitoring.
 | A copy that cannot be restored | restored weekly and compared |
 | Monitoring dies quietly | the desk notices the silence |
 | Somebody guesses passwords | Keycloak locks the account for a while; an alert at 30 failures in ten minutes |
+| Somebody opens connections and says nothing | `front` waits for them, a minute at most. Two thousand of them make no page slower |
 | Who changed this? | a journal that the desk's own database role cannot change |
 | A poisoned dependency | installed from the lock with hashes, `pip-audit`, images pinned by digest, actions by commit |
 
@@ -207,6 +229,10 @@ runner and by the monitoring.
   separate fire. In a real company it goes elsewhere; only an address changes.
 - Nobody outside watches the whole server. If it goes down, nothing here can say so.
 - When Mattermost is down, alerts are on the pages and in Prometheus only.
+- Mattermost's free edition takes 250 active accounts. The desk says who is left without one; those people
+  get no messages, only what the pages show.
+- Nobody counts how many finished requests one visitor sends. Somebody inside the company who wants to
+  slow the pages down for the others can.
 - Keycloak and Grafana lock an account after repeated mistakes, so a stranger who knows a login can lock its
   owner out for minutes, the desk's own account in Grafana included.
 - Gitea cannot end the web session of one person. A closed account is refused at once, but an old session
@@ -217,10 +243,10 @@ runner and by the monitoring.
   those two.
 - The desk trusts Keycloak that the second factor was asked for.
 - node-exporter sees the host's files, read-only.
-- TLS ends at a proxy that is not part of the lab: on `localhost` there is none, and `compose.yaml` says
-  so with `DESK_HTTPS`. Without that line the cookies are `Secure` and HSTS is sent. Django's
-  `check --deploy` still warns about the redirect to HTTPS, subdomains and the preload list; those are for
-  whoever runs that proxy and domain.
+- On `localhost` there is no TLS, and `compose.yaml` says so with `DESK_HTTPS`. In a company the front ends
+  it: the name of the desk goes into `stack/front/Caddyfile`, and Caddy gets the certificate. Without that
+  line about `DESK_HTTPS` the cookies are `Secure` and HSTS is sent. Django's `check --deploy` still warns
+  about the redirect to HTTPS, subdomains and the preload list; those are for whoever runs that domain.
 
 Where each secret is used is in [docs/uk/runbooks/secrets.md](docs/uk/runbooks/secrets.md), and a test
 compares that list with `compose.yaml`.
@@ -234,10 +260,11 @@ compares that list with `compose.yaml`.
 | Use cases | on a real PostgreSQL, with the fakes |
 | Fakes | the same promises as the real services: `tests/contracts` runs against both |
 | Real services | `make test-stack`, in the running lab |
-| Pages | every address with every role; the number of queries does not grow with the rows |
+| Pages | every address with every role; neither the queries nor the rows read grow with the tables |
 | Alerts | every rule with a case where it fires and one where it does not |
 | Instructions | every link leads somewhere, every command exists |
 | The whole | `make day` plays a working day: twelve scenes through the real forms, checked in the services |
+| Size | `make load`: hundreds of people sign in and read at once, others never finish a request, 500 alerts come together. The pipeline runs it with 60 people, the README has the numbers for up to 2,000 |
 
 What cannot be tested here is in the [README](README.md#what-was-not-tested).
 

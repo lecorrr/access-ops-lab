@@ -7,13 +7,14 @@ from prometheus_client import start_http_server
 from accessops import logs
 
 bind = "0.0.0.0:8000"
-# A company of 250 people needs no more than one process, and one process keeps its own numbers.
+# One process gives about 70 pages a second (make load), which is more than 250 people open, and
+# it can keep its own numbers for the monitoring.
 workers = 1
 threads = 8
 timeout = 30
 graceful_timeout = 20
 worker_tmp_dir = "/dev/shm"  # noqa: S108 - a heartbeat file on a slow disk makes workers restart
-# Longer than the proxy in front keeps its side, or it meets a closed connection now and then.
+# Longer than the 60 seconds of the proxy in front, or it meets a closed connection now and then.
 keepalive = 75
 logconfig_dict = logs.configuration(service=os.environ.get("DESK_SERVICE", "web"))
 # Nobody manages this process from inside its container, and there is nowhere to put the socket.

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.2.0 (2026-12-24)
+
+`make load` fills the company up to 250 people, or 2,000. All of them sign in and read at once, others begin
+a request and never finish it, and 500 alerts come together. What broke, and what is different now:
+
+- **A flood of alerts was lost.** A report of more than about 290 alerts was longer than the pages accept,
+  and Alertmanager does not repeat what was refused: of 500 alerts 27 became incidents. Now all of them do,
+  with two messages in the chat, and those that are alike are one line on the pages and are taken and closed
+  together.
+- **Eight visitors who never finish their request stopped the pages for everybody.** Caddy stands in front
+  now (`front`), waits for whole requests and passes on nothing else. Two thousand such visitors make no
+  page slower. The front also holds people back while another version starts, so a deploy means a wait of a
+  few seconds and no error.
+- **Newcomers waited half a minute** once a thousand browsers kept their connections open. The front has no
+  such limit.
+- **A full service was asked again about everybody, every half hour.** The free edition of Mattermost takes
+  250 accounts, and each refusal went into the journal for ever. Now it is one finding that names the people
+  who were left out, and the first free place goes to the next of them.
+- **A service that hangs held up every duty behind it.** It is left alone after three answers that did not
+  come.
+- **An answer that got lost left an account that nobody could enter.** The service had made it, the desk
+  thought it had not and threw the password away, and the list of accounts looked as it should. In the same
+  way a closed account kept its tokens. A step that failed is done again now until the service says yes.
+- **An alert could wait behind the greetings of new people.** Urgent messages go out first.
+- **A review of more than a thousand rows could not be saved.** It goes page by page now, and is signed when
+  every row is decided.
+- **Long lists were pages of three megabytes.** People, tasks, envelopes, accounts and findings come fifty
+  at a time, with a search. The journal is searched by index: 14 ms among two million entries instead of
+  3.4 s.
+
+To upgrade: `make deploy`. The new indexes are built while the desk works, and the front takes over the
+port by itself.
+
 ## 0.1.2 (2026-12-24)
 
 - `make down` and `make clean` no longer need `.env`. A lab whose secrets were lost can be stopped, and

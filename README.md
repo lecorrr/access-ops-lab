@@ -98,7 +98,7 @@ project's container uses. Docker's build cache belongs to all your projects, so 
 
 | | |
 |---|---|
-| Another version | `make deploy`: copies the database, migrates, replaces, waits until the new one is well, and goes back by itself if it is not |
+| Another version | `make deploy`: copies the database, migrates, replaces, waits until the new one is well, and goes back by itself if it is not. Whoever is on the pages meanwhile waits a few seconds and sees no error |
 | The one before | `make rollback` |
 | A service back from its copy | `scripts/restore.sh gitea`; what was there stays beside it, `--back` returns it |
 | Everything on a new server | `scripts/restore.sh --all` |
@@ -111,14 +111,41 @@ decisions, the threats that were thought of and the risks that remain.
 
 ## How it is checked
 
-- `make check`: formatting, lint, import rules, strict types, migrations and almost 1,400 tests on a real
+- `make check`: formatting, lint, import rules, strict types, migrations and more than 1,450 tests on a real
   PostgreSQL. Coverage may not fall below 92% of lines and branches.
 - `make test-stack`: every connector and its stand-in from the tests keep the same promises. 93 of these
   tests run against the real Keycloak, Gitea, Mattermost, Grafana, OpenBao, restic and PostgreSQL.
 - `make check-stack`: each configuration file is read by the program it is for, and every one of the 26
   alerts has a case where it fires and one where it does not.
 - `make day`: the whole, as above.
+- `make load`: hundreds of people at once, [below](#how-much-it-takes).
 - [The pipeline](.github/workflows/ci.yml) runs all of it, plus a live restore, a deploy and a rollback.
+
+## How much it takes
+
+`make load` hires people through the HR table until the company has 250, and `make load PEOPLE=2000` goes up
+to 2,000. All of them sign in and read pages at the same time, 200 visitors begin a request and never finish
+it, and 500 alerts arrive together. Measured on one machine with four processors and 16 GB, which runs the
+services, the desk and the visitors.
+
+| | 35 people | 250 people | 2,000 people |
+|---|---|---|---|
+| Accounts opened for whoever is new | 4 in 4 s | 710 in 98 s | 4,062 in 368 s |
+| Every account compared, nothing to change | 1.6 s | 4 s | 15 s |
+| Everybody signs in, 50 at a time | 5 s | 17 s | 112 s |
+| Everybody reads, and opens a page every | 5 s | 6 s | 50 s |
+| of these pages, half come within | 25 ms | 28 ms | 32 ms |
+| and 95 of 100 within | 56 ms | 71 ms | 99 ms |
+| 30 people read beside the 200 who never finish: 95 of 100 within | 61 ms | 55 ms | 58 ms |
+| The most it gives, to 30 people without a pause | 64 pages/s | 71 pages/s | 66 pages/s |
+| 500 alerts are 500 incidents after | 61 s | 61 s | 61 s |
+
+No page failed. Beyond some 70 pages a second people begin to wait. Alertmanager hands over the first alerts
+of a group at once and the rest a minute later, and that is the minute in the last row. In ten minutes with
+250 people the desk served 29,612 pages, and its memory stayed where it was, at 107 MB.
+
+It was not like this at first: alerts were lost, and eight slow visitors could stop the pages for everybody.
+What broke, and what was done about it, is in the [changelog](CHANGELOG.md).
 
 ## What was not tested
 
@@ -127,9 +154,10 @@ decisions, the threats that were thought of and the risks that remain.
 - **A real HR system.** People come from a CSV export. There is no connector to any particular HR product.
 - **A real domain registry.** The desk speaks RDAP, the protocol of the registries, with a stand-in.
 - **A real server.** The script that lets people in and out was tried with a real SSH server in a container.
-- **HTTPS in front of the desk.** On `localhost` there is none; a company needs a proxy there.
-- **Size.** 34 people. The number of queries per page does not grow with the rows, but nothing was
-  measured with thousands of people.
+- **A public certificate for the desk.** On `localhost` there is no HTTPS. The proxy in front was tried with
+  a name and a certificate of its own making; in a company it fetches a real one.
+- **Visitors from other machines.** In `make load` they run beside the services, on the same four
+  processors. There is no network between them, and the desk has less of the machine for itself.
 
 ## Layout
 
@@ -144,7 +172,7 @@ src/accessops/      the desk
   web/  runner/     the pages, and the process that does the work
 stack/              the services around it: first start, passwords, monitoring
 scripts/            deploy, restore, server access
-tests/              contracts/ runs against the real services, day/ is the played day
+tests/              contracts/ runs against the real services, day/ is the played day, load/ the crowd
 ```
 
 Worth reading first: [the comparison](src/accessops/core/access.py) that everything rests on, and
