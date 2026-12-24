@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from hypothesis import given
@@ -23,6 +24,7 @@ from accessops.core.access import (
 RANKED = ("member", "maintainer", "admin")
 IVAN = Person("ivan.koval", "ivan.koval@dzvin.example")
 OLHA = Person("olha.sydor", "olha.sydor@dzvin.example")
+NOON = datetime(2026, 12, 23, 12, tzinfo=UTC)
 
 
 def account(
@@ -41,6 +43,7 @@ def look(
     explained: dict[str, set[str]] | None = None,
     people: tuple[Person, ...] = (IVAN, OLHA),
     robots: tuple[str, ...] = (),
+    failed: StepKind | None = None,
 ) -> Comparison:
     return compare(
         ranked=RANKED,
@@ -49,6 +52,7 @@ def look(
         accounts=accounts,
         people=people,
         robots=robots,
+        failed={IVAN.login: {failed: NOON}} if failed else {},
     )
 
 
@@ -89,6 +93,38 @@ def test_when_temporary_rights_run_out_the_everyday_role_comes_back() -> None:
     assert result.steps == (
         Step(StepKind.SET_ROLE, IVAN.login, Cause.GRANT_CLOSED, "member", "id-ivan.koval"),
     )
+
+
+def test_an_opening_that_failed_is_done_again_even_if_the_account_is_there() -> None:
+    known = (IVAN.login, Cause.GRANTED, "member", "id-ivan.koval")
+    result = look(account(), wanted={IVAN.login: "member"}, failed=StepKind.ENABLE)
+    assert result.steps == (Step(StepKind.ENABLE, *known),)
+
+
+@pytest.mark.parametrize(("minutes", "again"), [(-1, True), (1, False)])
+def test_whoever_has_come_in_since_an_opening_failed_keeps_their_password(
+    minutes: int, again: bool
+) -> None:
+    used = replace(account(), last_seen=NOON + timedelta(minutes=minutes))
+    result = look(used, wanted={IVAN.login: "member"}, failed=StepKind.ENABLE)
+    assert bool(result.steps) is again
+
+
+def test_a_role_whose_change_failed_is_set_again_even_if_it_is_there() -> None:
+    result = look(account(), wanted={IVAN.login: "member"}, failed=StepKind.SET_ROLE)
+    assert [(step.kind, step.role) for step in result.steps] == [(StepKind.SET_ROLE, "member")]
+
+
+@pytest.mark.parametrize(
+    ("person", "cause"), [(IVAN, Cause.GRANT_CLOSED), (replace(IVAN, has_left=True), Cause.LEFT)]
+)
+def test_a_closing_that_failed_is_done_again_even_if_the_account_looks_closed(
+    person: Person, cause: Cause
+) -> None:
+    closed = account(active=False)
+    result = look(closed, people=(person,), failed=StepKind.DISABLE)
+    assert result.steps == (Step(StepKind.DISABLE, IVAN.login, cause, external_id="id-ivan.koval"),)
+    assert not look(closed, people=(person,)).steps
 
 
 @pytest.mark.parametrize("explained", [{IVAN.login: {"member"}}, {}])
@@ -209,7 +245,7 @@ def test_after_the_steps_are_done_there_is_nothing_left_to_do(
     def run(present: list[Account]) -> Comparison:
         return compare(
             ranked=RANKED, wanted=wanted, explained=explained, accounts=present, people=people,
-            robots=["robot"],
+            robots=["robot"], failed={},
         )  # fmt: skip
 
     first = run(accounts)

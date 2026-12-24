@@ -10,6 +10,7 @@ class FakeService:
 
     def __init__(self, *accounts: Account) -> None:
         self._accounts = {account.external_id: account for account in accounts}
+        self._made = 0
         self.passwords: dict[str, str] = {}
         self.sessions: set[str] = set()  # external ids of people who are signed in
         self.tokens: dict[str, str] = {}  # personal token -> external id
@@ -18,6 +19,7 @@ class FakeService:
         self.refuses_to_enable = False
         self.places: int | None = None  # for active accounts; None: as many as you like
         self.answers_left: int | None = None  # and then it goes silent in the middle of the work
+        self.loses_answers = False  # it does what it is asked, and nobody hears of it
 
     def accounts(self) -> list[Account]:
         self._answer()
@@ -31,26 +33,32 @@ class FakeService:
         ):
             raise AlreadyThere(f"an account like {who.login} exists")
         self._need_a_place()
-        external_id = f"id-{len(self._accounts) + 1}"
+        self._made += 1
+        external_id = f"id-{self._made}"
         self._accounts[external_id] = Account(external_id, who.login, who.email, role, active=True)
         self.passwords[external_id] = first_password
+        self._done()
         return external_id
 
     def enable(self, external_id: str) -> None:
         if self.refuses_to_enable:
             raise Refused("the service does not let the desk enable accounts")
-        self._need_a_place()
+        self._need_a_place(external_id)
         self._change(external_id, active=True)
+        self._done()
 
     def set_role(self, external_id: str, role: str) -> None:
         self._change(external_id, role=role)
+        self._done()
 
     def set_first_password(self, external_id: str, password: str) -> None:
         self._change(external_id)
         self.passwords[external_id] = password
+        self._done()
 
     def disable(self, external_id: str) -> None:
         self._change(external_id, active=False)
+        self._done()  # the rest are further requests, which it never gets
         self.sessions.discard(external_id)
         self.tokens = {token: owner for token, owner in self.tokens.items() if owner != external_id}
 
@@ -63,6 +71,9 @@ class FakeService:
     def add_by_hand(self, account: Account) -> None:
         self._accounts[account.external_id] = account
 
+    def delete_by_hand(self, external_id: str) -> None:
+        del self._accounts[external_id]
+
     def account(self, login: str) -> Account:
         return next(one for one in self._accounts.values() if one.login == login)
 
@@ -72,8 +83,9 @@ class FakeService:
             raise NotThere(f"no account {external_id}")
         self._accounts[external_id] = replace(self._accounts[external_id], **changes)  # type: ignore[arg-type]  # callers name real fields
 
-    def _need_a_place(self) -> None:
-        taken = sum(account.active for account in self._accounts.values())
+    def _need_a_place(self, external_id: str = "") -> None:
+        """Whoever is in already needs no other place."""
+        taken = sum(one.active for one in self._accounts.values() if one.external_id != external_id)
         if self.places is not None and taken >= self.places:
             raise Full("the service takes nobody else")
 
@@ -82,3 +94,7 @@ class FakeService:
             raise Unavailable("the service does not answer")
         if self.answers_left is not None:
             self.answers_left -= 1
+
+    def _done(self) -> None:
+        if self.loses_answers:
+            raise Unavailable("the answer did not come in time")

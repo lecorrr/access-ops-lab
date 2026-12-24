@@ -126,10 +126,12 @@ class Mattermost:
 
     def enable(self, external_id: str) -> None:
         session = self._session()
-        path = f"/users/{external_id}/active"
-        answer = session.call("PUT", path, also={400}, json={"active": True})
-        if answer.status_code == 400:
-            raise _refusal(f"{external_id} was not opened", answer)
+        # A full server says no even about an account that is open already.
+        if session.read(_User, f"/users/{external_id}").delete_at:
+            path = f"/users/{external_id}/active"
+            answer = session.call("PUT", path, also={400}, json={"active": True})
+            if answer.status_code == 400:
+                raise _refusal(f"{external_id} was not opened", answer)
         self._join_team(session, external_id)
 
     def set_role(self, external_id: str, role: str) -> None:

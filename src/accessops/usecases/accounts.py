@@ -1,5 +1,6 @@
 """Bring the accounts of a service to what the register says, and report the rest."""
 
+from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -176,7 +177,32 @@ def compare(
             for person in Person.objects.all()
         ],
         robots=[robot.login for robot in service.robots],
+        failed=_failed(service.id),
     )
+
+
+def _failed(service_id: str) -> Mapping[str, Mapping[StepKind, datetime]]:
+    """Login -> what was tried here and has not worked since, with the last time."""
+    steps = AccessStep.objects.filter(service=service_id, by_hand=False)
+    troubled = steps.filter(status=AccessStep.Status.FAILED).values("person")
+    failed: dict[str, dict[StepKind, datetime]] = defaultdict(dict)
+    story = steps.filter(person__in=troubled).order_by("finished_at", "id")
+    for login, kind, status, at in story.values_list(
+        "person__login", "kind", "status", "finished_at"
+    ):
+        # An account that was not made counts as one that was not opened: it may exist now.
+        what = StepKind.ENABLE if kind == StepKind.CREATE else StepKind(kind)
+        if status == AccessStep.Status.FAILED:
+            failed[login][what] = at  # type: ignore[assignment]  # only what is open has no end
+        elif failed[login].get(what) != at:
+            # At the same moment it may have worked for one of their accounts and not for another.
+            failed[login].pop(what, None)
+    # An operator may have given them a password in the meantime.
+    given = Envelope.objects.filter(service=service_id, person__login__in=list(failed))
+    for login, sealed_at in given.values_list("person__login", "sealed_at"):
+        if StepKind.ENABLE in failed[login] and sealed_at > failed[login][StepKind.ENABLE]:
+            del failed[login][StepKind.ENABLE]
+    return failed
 
 
 def people_by_login(logins: Iterable[str]) -> dict[str, Person]:

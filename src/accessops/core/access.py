@@ -136,12 +136,18 @@ def compare(
     accounts: Sequence[Account],
     people: Collection[Person],
     robots: Collection[str],
+    failed: Mapping[str, Mapping[StepKind, datetime]],
 ) -> Comparison:
     """Compare one service with the register.
 
     `ranked`: the service's roles, weakest first. `wanted`: login -> role that is open now.
     `explained`: login -> every role this person was ever granted here, closed ones included.
     `robots`: logins of service accounts that the register lists.
+    `failed`: login -> what was tried here and has not worked since, with the last time.
+
+    What failed is done again even when the account looks right. A service can do what it was
+    asked and lose the answer, and a list of accounts does not show what is still missing then:
+    a password that reached its owner, the end of sessions and tokens, the second factor.
     """
     owners = owners_of(accounts, people)
     of_person: dict[str, list[Account]] = defaultdict(list)
@@ -157,8 +163,13 @@ def compare(
     for person in sorted(people, key=lambda person: person.login):
         # The account that carries the person's own login is the one the desk looks after.
         own = sorted(of_person[person.login], key=lambda account: account.login != person.login)
+        unsure = failed.get(person.login, {})
         if person.has_left:
-            steps += [_close(person, account, Cause.LEFT) for account in own if account.active]
+            steps += [
+                _close(person, account, Cause.LEFT)
+                for account in own
+                if account.active or StepKind.DISABLE in unsure
+            ]
             continue
         findings += [
             Finding(FindingKind.SECOND_ACCOUNT, account, person.login)
@@ -171,6 +182,7 @@ def compare(
             wanted.get(person.login),
             explained.get(person.login, ()),
             ranked,
+            unsure,
         )
         steps += more_steps
         findings += more_findings
@@ -181,27 +193,47 @@ def _close(person: Person, account: Account, cause: Cause) -> Step:
     return Step(StepKind.DISABLE, person.login, cause, external_id=account.external_id)
 
 
+def _unused_since(account: Account, moment: datetime) -> bool:
+    return account.last_seen is None or account.last_seen < moment
+
+
+def _settle_without_a_role(
+    person: Person,
+    account: Account | None,
+    explained: Collection[str],
+    unsure: Mapping[StepKind, datetime],
+) -> tuple[list[Step], list[Finding]]:
+    """Nothing is open for this person here: close what the desk once opened, report the rest."""
+    if account is None:
+        return [], []
+    closing = [_close(person, account, Cause.GRANT_CLOSED)]
+    if not account.active:
+        return (closing if StepKind.DISABLE in unsure else []), []
+    if explained and (account.role is None or account.role in explained):
+        return closing, []
+    return [], [Finding(FindingKind.NOT_APPROVED, account, person.login)]
+
+
 def _settle(
     person: Person,
     account: Account | None,
     role: str | None,
     explained: Collection[str],
     ranked: Sequence[str],
+    unsure: Mapping[StepKind, datetime],
 ) -> tuple[list[Step], list[Finding]]:
     """Bring one person's account to the role that is open now, as far as it can be explained."""
     if role is None:
-        if account is None or not account.active:
-            return [], []
-        if explained and (account.role is None or account.role in explained):
-            return [_close(person, account, Cause.GRANT_CLOSED)], []
-        return [], [Finding(FindingKind.NOT_APPROVED, account, person.login)]
+        return _settle_without_a_role(person, account, explained, unsure)
     if account is None:
         return [Step(StepKind.CREATE, person.login, Cause.GRANTED, role)], []
 
     steps = []
-    if not account.active:
+    # Whoever has come in since knows a password, and does not need another one.
+    opened_in_vain = unsure.get(StepKind.ENABLE)
+    if not account.active or (opened_in_vain and _unused_since(account, opened_in_vain)):
         steps.append(Step(StepKind.ENABLE, person.login, Cause.GRANTED, role, account.external_id))
-    if account.role != role:
+    if account.role != role or StepKind.SET_ROLE in unsure:
         raised = account.role is not None and ranked.index(account.role) > ranked.index(role)
         if account.active and raised and account.role not in explained:
             return steps, [Finding(FindingKind.ROLE_RAISED, account, person.login)]
