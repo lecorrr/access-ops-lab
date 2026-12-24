@@ -212,6 +212,9 @@ runner and by the monitoring.
 - Gitea cannot end the web session of one person. A closed account is refused at once, but an old session
   comes back to life if the account is opened again within a day. The runbook says what to do.
 - `/oidc/callback/?error=x` signs a person out. A nuisance, not a hole.
+- Everybody who works here can read every instruction, also the list of where each secret is used. It holds
+  names and no values. Instructions that only two people can open are how a company comes to depend on
+  those two.
 - The desk trusts Keycloak that the second factor was asked for.
 - node-exporter sees the host's files, read-only.
 - TLS ends at a proxy that is not part of the lab: on `localhost` there is none, and `compose.yaml` says
