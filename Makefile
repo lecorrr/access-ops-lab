@@ -7,6 +7,8 @@
 unexport PYTHONPATH
 
 COMPOSE = docker compose
+# Stopping and deleting take names and no secret, so they also work when .env is gone.
+TAKE_DOWN = POSTGRES_PASSWORD=unused $(COMPOSE) --env-file .env.example --profile tests down
 # What the bootstrap has to find running before the desk itself can start.
 SERVICES = postgres keycloak gitea mattermost grafana openbao backup-server scratch-db outside
 PAGE = docs/uk/register.md
@@ -99,13 +101,13 @@ up: images
 	@echo "docker compose exec web accessops hand-over lesia.marchenko"
 
 down:
-	$(COMPOSE) --profile tests down
+	$(TAKE_DOWN)
 
 logs:
 	$(COMPOSE) logs --follow --tail 100 web runner
 
 clean:
-	$(COMPOSE) --profile tests down --volumes --remove-orphans
+	$(TAKE_DOWN) --volumes --remove-orphans
 	$(COMPOSE) --file tests/compose.yaml down --volumes
 	docker image ls --quiet --filter 'reference=access-ops-lab/*' | sort --unique \
 		| xargs --no-run-if-empty docker image rm --force

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (2026-12-24)
+
+- `make down` and `make clean` no longer need `.env`. A lab whose secrets were lost can be stopped, and
+  `make clean-images` after `make clean` deletes the downloaded images instead of stopping half-way. The
+  pipeline deletes the lab twice.
+
 ## 0.1.1 (2026-12-24)
 
 - Stopping the lab no longer leaves nameless volumes on the disk. They were the plugin folders of
