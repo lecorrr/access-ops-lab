@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from accessops.connectors.grafana import GrafanaPassword
 from accessops.core.logins import login_for
 from tests.day.lab import ROOT, Lab
-from tests.day.people import SECOND_FACTOR, Colleague, Memory
+from tests.day.people import SECOND_FACTOR, Colleague, Door, Memory
 from tests.day.story import Story
 
 OPERATOR, OWNER, SECURITY = "artur.zinchenko", "taras.melnyk", "roman.bondar"
@@ -28,6 +28,7 @@ class Day:
         self.lab, self.story, self.memory = lab, story, memory
         self.zone = lab.company.about.timezone
         self.operator = self._colleague(OPERATOR)
+        self.door = Door(self.operator)
         staff = {row["email"].partition("@")[0]: row for row in lab.staff()}
         taken_on = [login_for(name) for name in NEWCOMERS if login_for(name) in staff]
         still_here = [login for login in taken_on if not staff[login]["last_day"]]
@@ -60,42 +61,9 @@ class Day:
 
     # --- getting in
 
-    def _comes_in(self, who: Colleague) -> None:
-        if who.sign_in():
-            return
-        password = self._console_password(who) if who is self.operator else self._handed_over(who)
-        if not who.sign_in(password):
-            raise RuntimeError(f"{who.login}: the first password was refused")
-
-    def _console_password(self, who: Colleague) -> str:
-        """For the first operator nobody else can open an envelope yet."""
-        hand_over = ("exec", "-T", "web", "accessops", "hand-over", who.login)
-
-        def printed() -> str:
-            try:
-                return self.lab.compose(*hand_over)
-            except RuntimeError as error:
-                if "no unopened" not in str(error):
-                    raise
-                return ""
-
-        if password := printed():
-            return password
-        self.lab.compose("exec", "-T", "runner", "accessops", "new-password", who.login)
-        return self.story.until("пароль із консолі", printed)
-
-    def _handed_over(self, who: Colleague) -> str:
-        """The operator reads the password out to them."""
-        if not self.operator.open("/envelopes/").row(who.login):
-            self.operator.open(f"/people/{who.login}/")
-            self.operator.order("Новий перший пароль", beside="Keycloak")
-            self.operator.open("/envelopes/")
-        self.operator.press("Показати пароль", beside=who.login)
-        return self.operator.shown_password()
-
     def _settles_in(self, who: Colleague) -> None:
         """Opens the envelopes and signs in to the services with what is in them."""
-        self._comes_in(who)
+        self.door.lets_in(who)
         chosen = self.memory.get(who.login, "gitea")
         if not (chosen and self.lab.gitea_knows(who.login, chosen)):
             chosen = secrets.token_urlsafe(18)
@@ -125,7 +93,7 @@ class Day:
 
     def morning(self) -> None:
         self.story.scene("Початок зміни: Артур Зінченко, Infrastructure Engineer")
-        self._comes_in(self.operator)
+        self.door.lets_in(self.operator)
         self.story.proves(SECOND_FACTOR in self.operator.asked_for, "без другого фактора не ввійти")
         tiles = self.operator.open("/").blocks["li"]
         shift = [one for one in tiles if one[:1].isdigit()][:5]
@@ -171,7 +139,7 @@ class Day:
         request = page.address.partition(self.lab.address("desk"))[2]
         for login, words in ((OWNER, "Погоджую на день"), (SECURITY, "Без зауважень")):
             voice = self._colleague(login)
-            self._comes_in(voice)
+            self.door.lets_in(voice)
             self.story.proves(
                 voice.open("/").row("Gitea", self.newcomer_name), f"заявка чекає на {login}"
             )

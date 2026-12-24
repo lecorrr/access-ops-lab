@@ -33,6 +33,11 @@ class Lab:
             raise SystemExit(f"{name} is not set: start this with make day")
         return value
 
+    def table(self, question: str) -> list[list[str]]:
+        """What the desk's own database answers."""
+        psql = ("exec", "-T", "postgres", "psql", "-U", "postgres", "accessops", "-AtF", "\t")
+        return [row.split("\t") for row in self.compose(*psql, "-c", question).splitlines()]
+
     def compose(self, *arguments: str) -> str:
         done = subprocess.run(
             ["docker", "compose", *arguments], cwd=ROOT, capture_output=True, text=True, check=False
@@ -69,15 +74,15 @@ class Lab:
                 "manager_id": boss["employee_id"], "start_date": today.isoformat(), "last_day": "",
             }
         )  # fmt: skip
-        self._save(rows)
+        self.save_staff(rows)
 
     def ends_work(self, email: str, last_day: date) -> None:
         rows = self.staff()
         next(row for row in rows if row["email"] == email)["last_day"] = last_day.isoformat()
-        self._save(rows)
+        self.save_staff(rows)
 
     @staticmethod
-    def _save(rows: list[dict[str, str]]) -> None:
+    def save_staff(rows: list[dict[str, str]]) -> None:
         """In one step: the runner may be reading it."""
         fresh = HR_TABLE.with_name("people.csv.new")
         with fresh.open("w", encoding="utf-8", newline="") as file:

@@ -1,11 +1,14 @@
-"""The people of the day: each with a browser, a password and, where it is asked for, a phone."""
+"""The people of the lab: each with a browser, a password and, where it is asked for, a phone."""
 
 import html
 import json
 import os
 import re
 import secrets
+import threading
 from pathlib import Path
+
+import httpx
 
 from tests.browser import Browser, Page, one_time_code
 from tests.day.lab import ROOT, Lab
@@ -19,6 +22,7 @@ class Memory:
 
     def __init__(self, path: Path = ROOT / "stack/day.json") -> None:
         self._path = path
+        self._one_at_a_time = threading.Lock()
         self._known: dict[str, dict[str, str]] = (
             json.loads(path.read_text()) if path.exists() else {}
         )
@@ -27,12 +31,14 @@ class Memory:
         return self._known.get(login, {}).get(what, "")
 
     def put(self, login: str, what: str, value: str) -> None:
-        self._known.setdefault(login, {})[what] = value
-        self._save()
+        with self._one_at_a_time:
+            self._known.setdefault(login, {})[what] = value
+            self._save()
 
     def forget(self, login: str) -> None:
-        self._known.pop(login, None)
-        self._save()
+        with self._one_at_a_time:
+            self._known.pop(login, None)
+            self._save()
 
     def _save(self) -> None:
         descriptor = os.open(self._path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -45,12 +51,15 @@ class Refused(Exception):
 
 
 class Colleague:
-    def __init__(self, login: str, lab: Lab, story: Story, memory: Memory) -> None:
+    def __init__(
+        self, login: str, lab: Lab, story: Story, memory: Memory, http: httpx.Client | None = None
+    ) -> None:
         self.login = login
         self.lab, self.story, self.memory = lab, story, memory
         self.asked_for: list[str] = []  # what signing in took, beside the password
-        self._desk = lab.address("desk")
-        self._browser = Browser(lab.http)
+        self.desk = lab.address("desk")
+        # People who come at the same time need a connection each.
+        self.browser = Browser(http or lab.http)
         self.page: Page | None = None
 
     # --- signing in
@@ -61,9 +70,9 @@ class Colleague:
         if not password:
             return False
         self.asked_for = []
-        page = self._browser.open(f"{self._desk}/")
+        page = self.browser.open(f"{self.desk}/")
         tried = False
-        while not page.address.startswith(self._desk):
+        while not page.address.startswith(self.desk):
             if page.form_with("username") is not None:
                 if tried:
                     self.memory.forget(self.login)
@@ -97,33 +106,33 @@ class Colleague:
             self.asked_for.append(SECOND_FACTOR)
         else:
             raise Refused(f"a sign-in page that nobody expected: {page.text[:300]}")
-        return self._browser.submit(page, form, filled)
+        return self.browser.submit(page, form, filled)
 
     # --- the pages of the desk
 
     def open(self, path: str) -> Page:
-        self.page = self._browser.open(f"{self._desk}{path}")
+        self.page = self.browser.open(f"{self.desk}{path}")
         if self.page.status != 200:
             raise Refused(f"{path} for {self.login}: {self.page.status} {self.page.text[:200]}")
         return self.page
 
     def sees(self, path: str) -> bool:
         """Whether the page opens at all for this person now."""
-        page = self._browser.open(f"{self._desk}{path}")
-        return page.address.startswith(self._desk) and page.status == 200
+        page = self.browser.open(f"{self.desk}{path}")
+        return page.address.startswith(self.desk) and page.status == 200
 
     def press(self, button: str, beside: str = "", note: str = "", **values: str) -> Page:
         assert self.page is not None, "look at a page first"
         form = self.page.form(button, beside)
         filled = {**values, **({"note": note} if note else {})}
-        return self._arrive(self._browser.submit(self.page, form, filled, button))
+        return self._arrive(self.browser.submit(self.page, form, filled, button))
 
     def upload(self, address: str, name: str, content: str) -> Page:
         """Hand over a file in the form that posts to this address."""
         assert self.page is not None, "look at a page first"
         form = next(one for one in self.page.forms if one.action == address)
         files = {"users": (name, content.encode(), "text/csv")}
-        return self._arrive(self._browser.submit(self.page, form, {}, files=files))
+        return self._arrive(self.browser.submit(self.page, form, {}, files=files))
 
     def _arrive(self, page: Page) -> Page:
         if page.refused or page.status >= 400:
@@ -170,3 +179,49 @@ class Colleague:
             return "" if "чекає на виконавця" in newest or "триває" in newest else newest
 
         return self.story.until(f"перевірка {control_id}", result, 120)
+
+
+class Door:
+    """How people get in: with what they remember, or with a first password from an operator."""
+
+    def __init__(self, operator: Colleague) -> None:
+        self.operator = operator
+
+    def lets_in(self, who: Colleague) -> None:
+        if who.sign_in():
+            return
+        password = (
+            self._console_password(who.login)
+            if who.login == self.operator.login
+            else self.first_password(who.login)
+        )
+        if not who.sign_in(password):
+            raise RuntimeError(f"{who.login}: the first password was refused")
+
+    def first_password(self, login: str) -> str:
+        """The operator finds the envelope and reads the password out to them."""
+        envelopes = f"/envelopes/?q={login}"
+        if not self.operator.open(envelopes).row(login):
+            self.operator.open(f"/people/{login}/")
+            self.operator.order("Новий перший пароль", beside="Keycloak")
+            self.operator.open(envelopes)
+        self.operator.press("Показати пароль", beside=login)
+        return self.operator.shown_password()
+
+    def _console_password(self, login: str) -> str:
+        """For the first operator nobody else can open an envelope yet."""
+        lab = self.operator.lab
+        hand_over = ("exec", "-T", "web", "accessops", "hand-over", login)
+
+        def printed() -> str:
+            try:
+                return lab.compose(*hand_over)
+            except RuntimeError as error:
+                if "no unopened" not in str(error):
+                    raise
+                return ""
+
+        if password := printed():
+            return password
+        lab.compose("exec", "-T", "runner", "accessops", "new-password", login)
+        return self.operator.story.until("пароль із консолі", printed)

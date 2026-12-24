@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help install format check test test-db docs env images build up down logs clean \
-	clean-images day who check-stack tests-image test-stack audit deploy rollback
+	clean-images day who load check-stack tests-image test-stack audit deploy rollback
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and
 # pytest plugins ahead of the virtual environment's.
@@ -17,12 +17,14 @@ READER = DESK_COMPANY_DIR=company DESK_RUNBOOKS_DIR=docs/uk/runbooks \
 	DJANGO_SETTINGS_MODULE=tests.settings PYTHONPATH=. uv run accessops
 VERSION ?= $(shell git describe --tags --always --dirty)
 WHO ?= artur.zinchenko
+PEOPLE ?= 250
 
 help:
 	@echo "The lab (needs Docker and uv; about 3 GB of memory):"
 	@echo "  up           build and start everything, and give the desk its accounts in the services"
 	@echo "  day          play one working day through the pages; about five minutes"
 	@echo "  who          how to sign in as somebody from that day: make who WHO=roman.bondar"
+	@echo "  load         fill the company up to PEOPLE, by default 250, and measure what it does"
 	@echo "  logs         follow the logs of the desk"
 	@echo "  down         stop everything; the data stays"
 	@echo "  clean        stop everything and delete the data, the secrets and the desk's images"
@@ -127,6 +129,9 @@ day:
 
 who:
 	@uv run python -m tests.day --who $(WHO)
+
+load:
+	@uv run --env-file .env python -m tests.load $(PEOPLE)
 
 check-stack: env
 	$(COMPOSE) --profile tests config --quiet

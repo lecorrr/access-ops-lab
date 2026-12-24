@@ -71,9 +71,12 @@ class Browser:
     def post(self, address: str, **options: Any) -> httpx.Response:
         return self._send("POST", address, **options)
 
-    def open(self, address: str) -> Page:
-        """Go there and wherever it sends us."""
+    def fetch(self, address: str) -> tuple[str, httpx.Response]:
+        """Go there and wherever it sends us; where that was, and the answer as it came."""
         return self._follow(address, self.get(address))
+
+    def open(self, address: str) -> Page:
+        return read(*self.fetch(address))
 
     def submit(
         self, page: Page, form: Form, values: Mapping[str, str], button: str = "", **options: Any
@@ -81,12 +84,12 @@ class Browser:
         """Fill in the form, press the button, and look at what comes back."""
         data = {**form.fields, **values, **(form.buttons[button] if button else {})}
         address = urljoin(page.address, form.action)
-        return self._follow(address, self.post(address, data=data, **options))
+        return read(*self._follow(address, self.post(address, data=data, **options)))
 
-    def _follow(self, address: str, answer: httpx.Response) -> Page:
+    def _follow(self, address: str, answer: httpx.Response) -> tuple[str, httpx.Response]:
         for _ in range(REDIRECTS):
             if not answer.is_redirect:
-                return read(address, answer)
+                return address, answer
             address = urljoin(address, answer.headers["location"])
             answer = self.get(address)
         raise RuntimeError(f"{address}: sent around in circles")

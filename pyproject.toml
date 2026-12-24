@@ -73,6 +73,7 @@ max-args = 7
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S311", "PLR0913"]
 "tests/day/**" = ["T20", "S603", "S607"]
+"tests/load/**" = ["T20", "S608"]  # its questions to the register are made of its own words
 "src/accessops/cli.py" = ["T20"]
 "stack/**" = ["T20", "INP001", "S603", "S607"]
 "scripts/**" = ["T20", "INP001", "S603", "S607"]
