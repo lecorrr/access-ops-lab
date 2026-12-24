@@ -114,6 +114,9 @@ parallel = true
 patch = ["subprocess"]  # the tests run in several processes
 
 [tool.coverage.report]
+# Without the tests that need the running lab. They cover the connectors, which are most of the
+# rest. This number only goes up.
+fail_under = 92
 show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "raise AssertionError\\(\"unreachable"]

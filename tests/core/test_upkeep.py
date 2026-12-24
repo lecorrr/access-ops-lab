@@ -7,7 +7,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from accessops.core.access import Account
-from accessops.core.backups import Mismatch, Snapshot, differences, judge, next_to_drill
+from accessops.core.backups import (
+    BackupState,
+    Mismatch,
+    Snapshot,
+    differences,
+    judge,
+    next_to_drill,
+)
 from accessops.core.deadlines import Audience, Ladder, Reminder, days_left
 from accessops.core.logins import LOGIN, login_for
 from accessops.core.money import Money
@@ -84,6 +91,12 @@ def test_a_ladder_that_makes_no_sense_is_refused(
         Ladder(rungs, deputy, everyone)
 
 
+def test_one_reminder_on_the_last_day_is_a_ladder_too() -> None:
+    ladder = Ladder((0,), deputy_from=0, everyone_from=0)
+    assert ladder.next_reminder(1, ()) is None
+    assert ladder.next_reminder(0, ()) == Reminder(0, Audience.EVERYONE_CONCERNED)
+
+
 def test_days_are_counted_on_the_calendar_in_kyiv() -> None:
     kyiv = ZoneInfo("Europe/Kyiv")
     ends = datetime(2026, 12, 28, 23, tzinfo=UTC)  # already the 29th in Kyiv
@@ -101,6 +114,12 @@ def test_money_is_exact_and_keeps_its_currency() -> None:
     assert uah("100").per_month(12) == uah("8.33")
     assert Money(Decimal("12.50"), "USD").to("UAH", {"USD": Decimal("41.55")}) == uah("519.38")
     assert uah("5").to("UAH", {}) == uah("5")
+
+
+def test_half_a_kopiyka_goes_up_as_on_an_invoice() -> None:
+    """And not to the nearest even one, as Python rounds by default."""
+    assert uah("0.05").per_month(2) == uah("0.03")
+    assert Money(Decimal("0.01"), "USD").to("UAH", {"USD": Decimal("0.5")}) == uah("0.01")
 
 
 @pytest.mark.parametrize(
@@ -134,6 +153,7 @@ def test_the_audit_counts_free_and_idle_seats() -> None:
     accounts = [seat("a"), seat("b"), seat("c", NOW - 60 * DAY)]
     result = audit(Plan(uah("120"), 12, 5), accounts, [accounts[2]])
     assert (result.used, result.free, result.over) == (3, 2, 0)
+    assert result.idle == (accounts[2],)
     assert result.monthly == uah("50")
     assert result.saving == uah("30")  # two free seats and one idle, 10 a month each
 
@@ -203,6 +223,20 @@ def test_people_who_do_not_know_the_current_value_or_still_may_do_not_count(
     assert due(NOW - 10 * DAY, *history) is None
 
 
+def test_it_is_due_since_the_last_time_the_access_ended() -> None:
+    later, earlier = (Held("ivan", NOW - 50 * DAY, NOW - ago * DAY) for ago in (2, 5))
+    still = Held("anna", NOW - 50 * DAY, None)
+    assert due(NOW - 10 * DAY, still, later, earlier) == RotationDue(
+        Why.SOMEONE_LEFT, NOW - 2 * DAY, ("ivan",)
+    )
+
+
+def test_access_that_ends_this_very_moment_has_ended() -> None:
+    assert due(NOW - 10 * DAY, Held("ivan", NOW - 50 * DAY, NOW)) == RotationDue(
+        Why.SOMEONE_LEFT, NOW, ("ivan",)
+    )
+
+
 # --- backups
 
 
@@ -216,7 +250,25 @@ def test_a_fresh_backup_of_the_usual_size_is_good() -> None:
     assert state.latest == snapshot(0.5, 900)
 
 
+def test_the_first_copy_has_nothing_to_be_smaller_than() -> None:
+    assert judge([snapshot(0.5, 1)], NOW, DAY, 0.5) == BackupState(snapshot(0.5, 1), False, False)
+
+
+def test_what_is_usual_is_the_middle_of_the_last_seven() -> None:
+    # Eight days ago the copies were ten times bigger. That does not count any more.
+    big = [snapshot(days, 10_000) for days in (12, 11, 10, 9, 8)]
+    usual = [snapshot(days, size) for days, size in ((7, 10_000), (6, 10_000), (5, 10_000))]
+    small = [snapshot(days, 1000) for days in (4, 3, 2, 1)]
+    assert not judge([*big, *usual, *small, snapshot(0.1, 1000)], NOW, DAY, 0.5).shrank
+    # The middle one of these five is 300.
+    sizes = (100, 1000, 300, 200, 1000)
+    mixed = [snapshot(days, size) for days, size in zip((5, 4, 3, 2, 1), sizes, strict=True)]
+    assert judge([*mixed, snapshot(0.1, 149)], NOW, DAY, 0.5).shrank
+    assert not judge([*mixed, snapshot(0.1, 150)], NOW, DAY, 0.5).shrank
+
+
 def test_no_backup_an_old_one_and_a_shrunken_one_are_not() -> None:
+    assert judge([], NOW, DAY, 0.5) == BackupState(None, too_old=True, shrank=False)
     assert not judge([], NOW, DAY, 0.5).good
     assert judge([snapshot(1.1)], NOW, DAY, 0.5).too_old
     assert not judge([snapshot(1)], NOW, DAY, 0.5).too_old
@@ -258,6 +310,9 @@ def test_the_next_drill_is_the_one_proved_longest_ago() -> None:
         ("Їжак Ґалаґан", "yizhak.galagan"),
         ("Ірина Петрівна Нечуй-Левицька", "iryna.nechui-levytska"),
         ("Zoë Müller", "zoe.muller"),
+        ("Оксана — Гриценко", "oksana.hrytsenko"),
+        ("Ольга Кузьменко", "olha.kuzmenko"),
+        ("Дем’ян Лук'янов", "demian.lukianov"),
     ],
 )
 def test_logins_follow_the_official_romanisation(name: str, login: str) -> None:

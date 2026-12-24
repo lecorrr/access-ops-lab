@@ -462,7 +462,7 @@ services:
   stack-tests:
     <<: *service
     profiles: [tests]
-    image: access-ops-lab/tests:${DESK_VERSION:-dev}
+    image: access-ops-lab/tests:dev
     build: { context: ., target: tests }
     restart: "no"
     environment:

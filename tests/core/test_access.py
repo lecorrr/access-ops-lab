@@ -10,6 +10,7 @@ from accessops.core.access import (
     ClosureLimit,
     Comparison,
     Entitlement,
+    Finding,
     FindingKind,
     Person,
     Standards,
@@ -63,8 +64,8 @@ def test_standards_add_up_from_everyone_the_department_and_the_position() -> Non
 def test_the_strongest_role_wins() -> None:
     assert highest_role(RANKED, ["member", "admin"]) == "admin"
     assert highest_role(RANKED, []) is None
-    with pytest.raises(ValueError, match="does not have: owner"):
-        highest_role(RANKED, ["owner"])
+    with pytest.raises(ValueError, match="does not have: guest, owner"):
+        highest_role(RANKED, ["owner", "admin", "guest"])
 
 
 def test_a_grant_without_an_account_creates_one() -> None:
@@ -75,10 +76,8 @@ def test_a_grant_without_an_account_creates_one() -> None:
 
 def test_a_disabled_account_is_enabled_and_brought_to_its_role() -> None:
     result = look(account(role="member", active=False), wanted={IVAN.login: "maintainer"})
-    assert [(step.kind, step.role) for step in result.steps] == [
-        (StepKind.ENABLE, "maintainer"),
-        (StepKind.SET_ROLE, "maintainer"),
-    ]
+    known = (IVAN.login, Cause.GRANTED, "maintainer", "id-ivan.koval")
+    assert result.steps == (Step(StepKind.ENABLE, *known), Step(StepKind.SET_ROLE, *known))
 
 
 def test_when_temporary_rights_run_out_the_everyday_role_comes_back() -> None:
@@ -92,14 +91,14 @@ def test_when_temporary_rights_run_out_the_everyday_role_comes_back() -> None:
     )
 
 
-def test_rights_raised_by_hand_are_reported_and_not_touched() -> None:
-    result = look(
-        account(role="admin"),
-        wanted={IVAN.login: "member"},
-        explained={IVAN.login: {"member"}},
-    )
+@pytest.mark.parametrize("explained", [{IVAN.login: {"member"}}, {}])
+def test_rights_raised_by_hand_are_reported_and_not_touched(
+    explained: dict[str, set[str]],
+) -> None:
+    raised = account(role="admin")
+    result = look(raised, wanted={IVAN.login: "member"}, explained=explained)
     assert not result.steps
-    assert [finding.kind for finding in result.findings] == [FindingKind.ROLE_RAISED]
+    assert result.findings == (Finding(FindingKind.ROLE_RAISED, raised, IVAN.login),)
 
 
 def test_an_account_without_any_known_role_gets_the_granted_one() -> None:
@@ -145,9 +144,8 @@ def test_a_second_account_is_reported_and_the_own_login_is_the_one_looked_after(
     second = account("ivan.old", role="admin", email=IVAN.email.upper(), external_id="old")
     result = look(second, account(), wanted={IVAN.login: "member"})
     assert not result.steps
-    assert [(finding.kind, finding.account.external_id) for finding in result.findings] == [
-        (FindingKind.SECOND_ACCOUNT, "old")
-    ]
+    assert result.findings == (Finding(FindingKind.SECOND_ACCOUNT, second, IVAN.login),)
+    assert result.owners == {"old": IVAN.login, "id-ivan.koval": IVAN.login}
 
 
 def test_strangers_are_reported_robots_and_disabled_accounts_are_not() -> None:

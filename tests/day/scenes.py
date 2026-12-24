@@ -217,10 +217,12 @@ class Day:
         self.operator.open("/credentials/")
         self.operator.order("Змінити зараз", beside="у Grafana")
         grafana = GrafanaPassword(self.lab.address("grafana"), "desk")
-        self.story.proves(not grafana.works(old), "старий пароль Grafana більше не приймає")
+        # The new one first: five wrong passwords in five minutes and Grafana refuses the right
+        # one too. Two days played one right after the other come close to that.
         self.story.proves(
-            grafana.works(self.lab.kept_password("ops/services/grafana")), "новий працює"
+            grafana.works(self.lab.kept_password("ops/services/grafana")), "новий пароль працює"
         )
+        self.story.proves(not grafana.works(old), "старий Grafana більше не приймає")
 
     def copy_and_restore(self) -> None:
         self.story.scene("Резервна копія Mattermost і відновлення з неї")

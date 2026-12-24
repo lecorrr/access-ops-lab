@@ -14,7 +14,7 @@ _INSIDE = {"є": "ie", "ї": "i", "й": "i", "ю": "iu", "я": "ia"}
 
 def romanise(word: str) -> str:
     """`Згорський` -> `zghorskyi`. Letters of other alphabets keep their Latin base."""
-    word = word.casefold().replace("зг", "z\0").replace("ь", "").replace("'", "").replace("’", "")
+    word = word.casefold().replace("зг", "z\0")
     result = []
     for index, letter in enumerate(word):
         if letter == "\0":
@@ -24,6 +24,7 @@ def romanise(word: str) -> str:
         else:
             result.append(_LETTERS.get(letter, letter))
     plain = unicodedata.normalize("NFKD", "".join(result))
+    # The soft sign and the apostrophe have no letter of their own and go with everything else.
     return re.sub(r"[^a-z0-9-]", "", plain)
 
 

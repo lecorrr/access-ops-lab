@@ -21,6 +21,7 @@ def test_working_days_skip_weekends_and_days_off() -> None:
     # Thursday, then Friday the 1st is a day off, then a weekend.
     assert WEEK.end_of_day(kyiv("2026-12-31T10:00"), 1) == kyiv("2027-01-04T18:00")
     assert WEEK.end_of_day(kyiv("2026-12-21T23:30"), 4) == kyiv("2026-12-25T18:00")
+    assert WEEK.end_of_day(kyiv("2026-12-29T03:00"), 1) == kyiv("2026-12-30T18:00")
     with pytest.raises(ValueError, match="at least one working day"):
         WEEK.end_of_day(kyiv("2026-12-21T10:00"), 0)
 
@@ -43,6 +44,7 @@ WORKING = st.integers(0, 5000).map(lambda minutes: timedelta(minutes=minutes))
         ("2026-12-31T17:00", 2, "2027-01-04T10:00"),  # over a day off and a weekend
         ("2026-12-28T07:00", 0, "2026-12-28T09:00"),  # nothing happens before opening
         ("2026-12-28T09:00", 9, "2026-12-28T18:00"),  # exactly one day
+        ("2026-12-28T18:00", 0, "2026-12-29T09:00"),  # closed at the very moment of closing
     ],
 )
 def test_time_is_counted_in_open_hours(start: str, hours: int, expected: str) -> None:
@@ -103,10 +105,18 @@ def test_an_impossible_week_is_refused(
         WorkWeek(KYIV, days, opens, closes)
 
 
+def test_a_company_may_work_every_day() -> None:
+    week = WorkWeek(KYIV, frozenset(range(7)), time(9), time(18))
+    assert week.is_workday(date(2026, 12, 27))
+
+
 @pytest.mark.parametrize(
     ("text", "now", "slot"),
     [
+        ("every 1 min", "2026-12-28T10:07", "2026-12-28T10:07"),
         ("every 15 min", "2026-12-28T10:07", "2026-12-28T10:00"),
+        ("every 1440 min", "2026-12-28T10:07", "2026-12-28T02:00"),  # midnight in UTC
+        ("day 28 10:00", "2026-12-28T10:07", "2026-12-28T10:00"),
         ("daily 02:00", "2026-12-28T01:59", "2026-12-27T02:00"),
         ("daily 02:00", "2026-12-28T02:00", "2026-12-28T02:00"),
         ("workdays 09:05", "2026-12-27T12:00", "2026-12-25T09:05"),
@@ -119,7 +129,9 @@ def test_an_impossible_week_is_refused(
     ],
 )
 def test_the_latest_slot(text: str, now: str, slot: str) -> None:
-    assert parse(text).latest_slot(kyiv(now), WEEK) == kyiv(slot)
+    timetable = parse(text)
+    assert timetable.text == text
+    assert timetable.latest_slot(kyiv(now), WEEK) == kyiv(slot)
 
 
 TIMETABLES = st.sampled_from(
@@ -145,7 +157,7 @@ def test_slots_never_go_back_and_a_slot_is_its_own_latest(
         ("every 0 min", "from 1 to 1440"),
         ("every 1441 min", "from 1 to 1440"),
         ("daily 25:00", "not a time of day"),
-        ("day 31 10:00", "from 1 to 28"),
+        ("day 29 10:00", "'day 29 10:00': a day from 1 to 28"),
         ("day 0 10:00", "from 1 to 28"),
         ("daily 9:00", "is not a timetable"),
         ("Mon 10:00", "is not a timetable"),

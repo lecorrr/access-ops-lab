@@ -10,6 +10,7 @@ from accessops.core.approvals import (
     can_be_approved,
     check_days,
     may_decide,
+    voice_of,
 )
 
 DECIDERS = Deciders(owner="oksana", deputy="taras", security="roman", security_deputy="lesia")
@@ -63,6 +64,38 @@ def test_can_be_approved_agrees_with_trying_every_pair() -> None:
             for two in may_decide(Voice.SECURITY, deciders, {asker}, {one})
         ]
         assert can_be_approved((Voice.OWNER, Voice.SECURITY), deciders, {asker}) is bool(pairs)
+
+
+BOTH = (Voice.OWNER, Voice.SECURITY)
+# Roman speaks for either: owns the service and is responsible for security.
+ROMAN_TWICE = Deciders(owner="roman", deputy="taras", security="roman", security_deputy="lesia")
+
+
+@pytest.mark.parametrize(
+    ("login", "outstanding", "deciders", "involved", "decided", "voice"),
+    [
+        ("oksana", BOTH, DECIDERS, {"ivan"}, (), Voice.OWNER),
+        ("lesia", BOTH, DECIDERS, {"ivan"}, (), Voice.SECURITY),
+        ("ivan", BOTH, DECIDERS, {"ivan"}, (), None),
+        ("oksana", BOTH, DECIDERS, {"oksana"}, (), None),
+        ("oksana", (Voice.SECURITY,), DECIDERS, {"ivan"}, {"oksana"}, None),
+        ("roman", BOTH, ROMAN_TWICE, {"ivan"}, (), Voice.OWNER),
+        # Lesia asks, so only Roman is left for security, and Taras has to speak as the owner.
+        ("roman", BOTH, ROMAN_TWICE, {"lesia"}, (), Voice.SECURITY),
+        # Nobody else is left for either. The first voice counts, and the request waits.
+        ("roman", BOTH, ROMAN_TWICE, {"lesia", "taras"}, (), Voice.OWNER),
+        ("roman", (Voice.SECURITY,), ROMAN_TWICE, {"ivan"}, {"roman"}, None),
+    ],
+)
+def test_who_could_speak_for_either_leaves_the_other_voice_to_somebody_else(
+    login: str,
+    outstanding: tuple[Voice, ...],
+    deciders: Deciders,
+    involved: set[str],
+    decided: set[str],
+    voice: Voice | None,
+) -> None:
+    assert voice_of(login, outstanding, deciders, involved, decided) is voice
 
 
 @pytest.mark.parametrize(

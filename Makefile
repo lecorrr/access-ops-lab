@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help install format check test test-db docs env build up down logs clean day who \
-	check-stack test-stack audit deploy rollback
+.PHONY: help install format check test test-db docs env images build up down logs clean day who \
+	check-stack tests-image test-stack audit deploy rollback
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and
 # pytest plugins ahead of the virtual environment's.
@@ -47,7 +47,9 @@ check: test-db
 	uv run lint-imports
 	uv run mypy
 	DJANGO_SETTINGS_MODULE=tests.settings uv run python -m django makemigrations --check --dry-run
-	uv run coverage run -m pytest
+	rm -f .coverage .coverage.*
+	uv run coverage run -m pytest --numprocesses auto
+	uv run coverage combine --quiet
 	uv run coverage report
 	DESK_COMPANY_DIR=company DESK_RUNBOOKS_DIR=docs/uk/runbooks \
 		DJANGO_SETTINGS_MODULE=tests.settings uv run accessops check
@@ -75,13 +77,19 @@ env:
 	@uv run scripts/make_certificates.py
 	@test -f stack/hr/people.csv || cp stack/hr/seed.csv stack/hr/people.csv
 
+# A deployed version was built once. `up` starts it and never builds something else over it.
+images: env
+	@grep -q '^DESK_VERSION=' .env || $(COMPOSE) build web runner
+
 build: env
 	DESK_VERSION=$(VERSION) $(COMPOSE) build web runner
 
-up: env
-	$(COMPOSE) build
+up: images
 	$(COMPOSE) up --detach --wait $(SERVICES)
 	uv run stack/bootstrap.py
+	@# Not something the runner does at its start: there an empty repository in the place of a
+	@# lost one would look like a good beginning.
+	$(COMPOSE) run --rm --no-deps -T runner accessops prepare-backups
 	$(COMPOSE) up --detach --wait
 	uv run stack/saas.py
 	@echo
@@ -95,8 +103,10 @@ logs:
 	$(COMPOSE) logs --follow --tail 100 web runner
 
 clean:
-	$(COMPOSE) --profile tests down --volumes --remove-orphans --rmi local
+	$(COMPOSE) --profile tests down --volumes --remove-orphans
 	$(COMPOSE) --file tests/compose.yaml down --volumes
+	docker image ls --quiet --filter 'reference=access-ops-lab/*' | sort --unique \
+		| xargs --no-run-if-empty docker image rm --force
 	rm -rf stack/outside stack/saas stack/hr/people.csv stack/day.json .env
 
 day:
@@ -110,7 +120,7 @@ check-stack: env
 	docker build --check --quiet .
 	$(COMPOSE) run --rm --no-deps -T --entrypoint promtool prometheus \
 		check config /etc/prometheus/prometheus.yml
-	$(COMPOSE) run --rm --no-deps -T --entrypoint sh prometheus \
+	$(COMPOSE) run --rm --no-deps -T --volume /tmp --entrypoint sh prometheus \
 		-c 'promtool test rules /etc/prometheus/tests/*.yml'
 	$(COMPOSE) run --rm --no-deps -T --entrypoint amtool alertmanager \
 		check-config /etc/alertmanager/alertmanager.yml
@@ -119,8 +129,10 @@ check-stack: env
 	$(COMPOSE) run --rm --no-deps -T outside \
 		caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
-test-stack:
+tests-image:
 	$(COMPOSE) --profile tests build stack-tests
+
+test-stack: tests-image
 	$(COMPOSE) --profile tests run --rm -T stack-tests
 
 deploy: build
