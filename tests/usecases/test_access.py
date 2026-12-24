@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
+from django.db import OperationalError, connection, transaction
 
 from accessops.core.access import Account
 from accessops.fakes import FakeService
@@ -101,6 +102,18 @@ def test_everything_closes_when_a_person_leaves(settled: World) -> None:
 
 def test_a_second_run_opens_nothing_twice(settled: World) -> None:
     assert settled.bring_up_to_date() == {"opened": 0, "closed": 0}
+
+
+def test_two_processes_bring_the_grants_up_to_date_one_after_the_other(settled: World) -> None:
+    """The runner on its round, and a page that has just been given a new list."""
+    with another_connection() as cursor, transaction.atomic():
+        cursor.execute("SELECT pg_advisory_lock(%s)", [lock_key("grants")])
+        with connection.cursor() as ours:
+            ours.execute("SET LOCAL lock_timeout = '100ms'")
+        with pytest.raises(OperationalError, match="lock timeout"), transaction.atomic():
+            settled.bring_up_to_date()
+        cursor.execute("SELECT pg_advisory_unlock(%s)", [lock_key("grants")])
+        settled.bring_up_to_date()
 
 
 # --- accounts

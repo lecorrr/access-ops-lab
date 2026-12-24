@@ -39,6 +39,11 @@ def links(text: str) -> list[Link]:
     return [link for _, link in _links(_PARSER.parse(text))]
 
 
+# On a phone a table is wider than the screen. The class is the one that our pages use for that.
+_PARSER.add_render_rule("table_open", lambda *_: '<div class="wide"><table>\n')
+_PARSER.add_render_rule("table_close", lambda *_: "</table></div>\n")
+
+
 def to_html(text: str, address_of: Callable[[str], str]) -> str:
     """`address_of` says where one of our files is shown."""
     tokens = _PARSER.parse(text)

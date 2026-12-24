@@ -29,6 +29,7 @@ __all__ = [
     "only_one",
     "record",
     "service_of",
+    "take_turns",
     "tell",
     "tell_all",
 ]
@@ -115,6 +116,12 @@ def only_one(name: str) -> Iterator[None]:
     finally:
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+
+
+def take_turns(name: str) -> None:
+    """Wait for whoever does the same in another process, until the end of our transaction."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_key(name)])
 
 
 def day_and_time(moment: datetime, company: Company) -> str:

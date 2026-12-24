@@ -24,6 +24,12 @@ def test_a_link_inside_the_file_or_to_a_site_stays_as_it_is() -> None:
     assert 'href="http://localhost:8405/targets"' in page("<http://localhost:8405/targets>")
 
 
+def test_a_table_scrolls_inside_its_own_box_on_a_narrow_screen() -> None:
+    html = page("| a | b |\n|---|---|\n| 1 | 2 |")
+    assert html.startswith('<div class="wide"><table>')
+    assert html.endswith("</table></div>\n")
+
+
 def test_html_and_scripts_are_only_text() -> None:
     assert page("<b>x</b>") == "<p>&lt;b&gt;x&lt;/b&gt;</p>\n"
     assert "href" not in page("[x](javascript:alert(1))")

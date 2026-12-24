@@ -98,6 +98,17 @@ def test_a_list_waits_for_the_people_it_is_compared_with(empty: None, tmp_path: 
         by_hand.import_list(RUNNER, world.company, "crm", listed, world.now)
 
 
+def test_the_first_list_of_a_new_service_meets_its_standard(settled: World) -> None:
+    """A deploy has just brought the service, and no run has opened yet what its standard gives."""
+    Grant.objects.filter(service="crm").delete()
+    KnownAccount.objects.filter(service="crm").delete()
+    AccessStep.objects.filter(service="crm").delete()
+    seller = Account(SELLER, SELLER, f"{SELLER}@test.example", "manager", True, settled.now)
+    by_hand.import_list(settled.actor(OPERATOR), settled.company, "crm", [seller], settled.now)
+    assert not Finding.objects.filter(service="crm", kind=Finding.Kind.NOT_APPROVED).exists()
+    assert "crm:manager" in settled.roles(SELLER)
+
+
 def test_a_new_list_settles_the_old_one_at_once(settled: World) -> None:
     operator = settled.actor(OPERATOR)
     check_registers(RUNNER, settled.company, settled.runbooks, settled.now)

@@ -19,6 +19,7 @@ from accessops.usecases.base import (
     day_and_time,
     record,
     service_of,
+    take_turns,
     tell,
 )
 from accessops.usecases.controls import ask_to_run
@@ -42,6 +43,7 @@ def access_starts(company: Company, person: Person) -> datetime:
 @transaction.atomic
 def bring_up_to_date(actor: Actor, company: Company, now: datetime) -> dict[str, int]:
     """Make the open grants follow the standards, the calendar and the list of people."""
+    take_turns("grants")
     counts = {"opened": 0, "closed": 0}
     counts["closed"] += _close_expired(actor, company, now)
     held: dict[int, list[Grant]] = defaultdict(list)

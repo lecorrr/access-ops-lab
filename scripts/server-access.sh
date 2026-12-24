@@ -42,7 +42,7 @@ show_out() {
   # An expired account is refused with any key, wherever else one may still lie.
   usermod --expiredate 1 --groups "" "$login"
   rm -f "$keys"
-  pkill -KILL -u "$login" || true # nothing of theirs was running
+  pkill -KILL -u "$login" || [ $? -eq 1 ] # 1: nothing of theirs was running
   echo "server-access: $login is out, and so is everything they had open"
 }
 
