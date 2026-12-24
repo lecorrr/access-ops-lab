@@ -8,7 +8,8 @@ from django.db import transaction
 from accessops.company import Company, Service
 from accessops.core import access as rules
 from accessops.core.access import Account, Step, StepKind
-from accessops.registers.models import AccessStep, KnownAccount, Person
+from accessops.registers.models import AccessStep, Finding, KnownAccount, Person
+from accessops.usecases import findings
 from accessops.usecases.accounts import Outcome, compare, people_by_login, remember, report
 from accessops.usecases.base import (
     DESK_CHANNEL,
@@ -20,6 +21,7 @@ from accessops.usecases.base import (
     service_of,
     tell,
 )
+from accessops.usecases.controls import ask_to_run
 
 
 def plan(actor: Actor, company: Company, service_id: str, now: datetime) -> Outcome:
@@ -164,4 +166,8 @@ def import_list(
     if wrong:
         text = f"«{service.name}»: позначено зробленим, але у списку не так: {', '.join(wrong)}."
         tell(DESK_CHANNEL, text, now)
+    findings.sync({Finding.Kind.LIST_OLD}, service.id, [], now)
+    if service.plan is not None:
+        # Who has a seat is known now, so the costs are counted anew.
+        ask_to_run(actor, company, "seats", now)
     return plan(actor, company, service_id, now)

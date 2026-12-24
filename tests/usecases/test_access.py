@@ -10,6 +10,7 @@ from accessops.core.access import Account
 from accessops.ports import Unavailable
 from accessops.registers.models import (
     AccessStep,
+    ControlRun,
     Envelope,
     Finding,
     Grant,
@@ -17,6 +18,7 @@ from accessops.registers.models import (
 )
 from accessops.usecases import accounts, by_hand, envelopes, findings, grants
 from accessops.usecases.base import RUNNER, Busy, DeskError, NotAllowed, NotFound, lock_key
+from accessops.usecases.register_checks import check_registers
 from tests.world import (
     DEVELOPER,
     OPERATOR,
@@ -340,6 +342,17 @@ def test_a_list_waits_for_the_people_it_is_compared_with(empty: None, tmp_path: 
     listed = [Account("1", SELLER, "", "manager", active=True)]
     with pytest.raises(DeskError, match="Кадрову таблицю ще не прочитано"):
         by_hand.import_list(RUNNER, world.company, "crm", listed, world.now)
+
+
+def test_a_new_list_settles_the_old_one_at_once(settled: World) -> None:
+    operator = settled.actor(OPERATOR)
+    check_registers(RUNNER, settled.company, settled.runbooks, settled.now)
+    old = Finding.objects.get(kind="list_old")
+    seller = Account("m", SELLER, "", "manager", active=True)
+    by_hand.import_list(operator, settled.company, "crm", [seller], settled.now)
+    old.refresh_from_db()
+    assert old.status == "closed"
+    assert ControlRun.objects.get(control="seats").outcome == "asked", "the costs are counted anew"
 
 
 def test_an_account_made_before_its_owner_was_hired_finds_them(settled: World) -> None:

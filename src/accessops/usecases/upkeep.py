@@ -101,7 +101,11 @@ def _certificates(company: Company, probe: CertificateProbe) -> Iterator[_Look]:
             ends, problem = None, str(error)
         else:
             ends, problem = facts.ends_at, facts.problem
-        yield _Look(Deadline.Kind.CERTIFICATE, one.host, one.owner, one.deputy, ends, problem)
+        # The web servers renew them, so a reminder means that a renewal has not happened.
+        yield _Look(
+            Deadline.Kind.CERTIFICATE, one.host, one.owner, one.deputy, ends, problem,
+            renews_itself=True,
+        )  # fmt: skip
 
 
 def _domains(company: Company, lookup: DomainLookup) -> Iterator[_Look]:

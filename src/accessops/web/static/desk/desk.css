@@ -54,6 +54,7 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 th, td { text-align: left; vertical-align: top; padding: .55rem 1rem .55rem 0; border-top: 1px solid var(--line); }
 thead th { border-top: 0; color: var(--quiet); font-weight: 600; font-size: .87rem; white-space: nowrap; }
 .number { text-align: right; white-space: nowrap; }
+.about { min-width: 16rem; }
 .detail { overflow-wrap: anywhere; font-size: .9rem; }
 .plain { list-style: none; margin: 0; padding: 0; }
 .plain li { padding: .45rem 0; border-top: 1px solid var(--line); }

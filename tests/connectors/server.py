@@ -7,6 +7,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,10 +57,10 @@ def site(**answers: Answer | list[Answer]) -> Iterator[Site]:
             pass
 
     class Server(ThreadingHTTPServer):
-        def handle_error(self, *_: object) -> None:
+        def handle_error(self, request: Any, client_address: Any) -> None:
             """A client that has given up waiting is what some tests are about."""
             if not isinstance(sys.exception(), BrokenPipeError):
-                raise
+                super().handle_error(request, client_address)
 
     server = Server(("127.0.0.1", 0), Handler)
     here = Site(f"http://127.0.0.1:{server.server_address[1]}", known)

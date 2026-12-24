@@ -8,7 +8,7 @@
   <div class="wide"><table>
     <thead><tr><th>Що знайдено</th><th>Що робити</th><th>Відколи</th><th></th></tr></thead>
     <tbody>{% for one, advice, can_close in open %}
-      <tr><td><b>{{ one.get_kind_display }}</b><br>{{ one.detail }}{% if one.person %}<br>{% who one.person %}{% endif %}</td><td>{{ advice }}</td><td>{{ one.opened_at|day }}</td>
+      <tr><td class="about"><b>{{ one.get_kind_display|capfirst }}</b><br>{{ one.detail }}{% if one.person %}<br>{% who one.person %}{% endif %}</td><td>{{ advice }}</td><td>{{ one.opened_at|day }}</td>
         <td>{% if actor.is_operator %}
           {% if can_close %}{% button "Закрити доступ" "close-access" one.pk tone="danger" %}{% elif one.kind == "closures_held" %}{% button "Закрити всі" "confirm-closures" one.service tone="danger" %}{% endif %}
           {% button accept_words "accept-finding" one.pk note="Чому можна лишити" tone="quiet" %}{% endif %}</td></tr>
