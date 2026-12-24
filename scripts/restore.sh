@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Bring a service back from its copy, in place of what is there now.
+#
+#   scripts/restore.sh mattermost              from the newest copy
+#   scripts/restore.sh mattermost 828b53cf     from this one; to see them all:
+#                                              docker compose exec runner accessops restic snapshots
+#   scripts/restore.sh --back mattermost       what was there before the restore, once more
+#   scripts/restore.sh --forget mattermost     delete what was there before
+#
+# What was there stays beside the restored data under another name, so a restore that was a
+# mistake can be taken back. The desk itself cannot do any of this: it only reads live databases.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+readonly WAIT_SECONDS=180
+readonly FETCHED=/work/restore # in the volume of the runner
+
+die() {
+  echo "restore: $*" >&2
+  exit 1
+}
+
+know() { # SERVICE: which containers use it, and which database it lives in
+  service=$1
+  case $service in
+    desk) parts=(web runner) database=accessops ;;
+    gitea | grafana | keycloak | mattermost) parts=("$service") database=$service ;;
+    *) die "$service has no copy; the ones that have: desk gitea grafana keycloak mattermost" ;;
+  esac
+  kept=${database}_before_restore
+}
+
+in_runner() { # COMMAND..., in a container of its own, because the runner may be stopped
+  docker compose run --rm --no-deps -T runner "$@"
+}
+
+# Three names beside Gitea's own folders, so that a step that broke off can simply be repeated:
+#   before-restore        everything that was there, and complete
+#   before-restore.part   the same on its way there or back
+#   thrown-away           what a copy had brought, on its way out
+gitea_files() { # aside | back | forget
+  docker compose run --rm --no-deps -T --entrypoint sh gitea -s "$1" <<'SCRIPT'
+set -eu
+cd /var/lib/gitea
+move() { # FROM TO
+  for one in "$1"/* "$1"/.[!.]*; do
+    case ${one##*/} in before-restore* | thrown-away) continue ;; esac
+    [ ! -e "$one" ] || mv "$one" "$2"/
+  done
+}
+case $1 in
+  aside)
+    mkdir before-restore.part
+    move . before-restore.part
+    mv before-restore.part before-restore
+    ;;
+  back)
+    if [ -d before-restore ]; then
+      mkdir -p thrown-away
+      move . thrown-away
+      mv before-restore before-restore.part
+    fi
+    if [ -d before-restore.part ]; then
+      move before-restore.part .
+      rmdir before-restore.part
+    fi
+    rm -rf thrown-away
+    ;;
+  forget) rm -rf before-restore ;;
+esac
+SCRIPT
+}
+
+sql() { # STATEMENT
+  docker compose exec -T postgres psql -U postgres -qAt -v ON_ERROR_STOP=1 -c "$1"
+}
+
+exists() { # DATABASE
+  [ "$(sql "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1 ]
+}
+
+rename() { # DATABASE NAME
+  sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$1'" >/dev/null &&
+    sql "ALTER DATABASE \"$1\" RENAME TO \"$2\""
+}
+
+start() {
+  docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" "${parts[@]}"
+}
+
+# Every step says itself whether it worked: inside a condition bash ignores `set -e`.
+
+set_aside() {
+  if exists "$database"; then rename "$database" "$kept" || return 1; fi
+  [ "$service" != gitea ] || gitea_files aside
+}
+
+bring_in() {
+  in_runner cat "$FETCHED/$service/databases/$database.dump" |
+    docker compose exec -T postgres \
+      pg_restore -U postgres --create --exit-on-error --dbname postgres || return 1
+  [ "$service" != gitea ] || in_runner tar -C "$FETCHED/gitea/files/gitea" -cf - . |
+    docker compose run --rm --no-deps -T --entrypoint tar gitea -C /var/lib/gitea -xf -
+}
+
+put_back() {
+  if exists "$kept"; then
+    sql "DROP DATABASE IF EXISTS \"$database\" WITH (FORCE)" || return 1
+    rename "$kept" "$database" || return 1
+  fi
+  [ "$service" != gitea ] || gitea_files back
+}
+
+restore() { # SNAPSHOT or nothing
+  if exists "$kept"; then
+    die "something is still kept from an earlier restore: --back or --forget $service first"
+  fi
+  in_runner accessops fetch-copy "$service" "$@" || die "$service was not touched"
+  SECONDS=0
+  docker compose stop "${parts[@]}"
+  if ! { set_aside && bring_in; }; then
+    put_back || die "neither the copy nor what was there is in place: docs/uk/runbooks/backups.md"
+    start || die "what was there is back, but $service does not get well"
+    die "the copy could not be brought in; $service runs with what was there"
+  fi
+  in_runner rm -rf "$FETCHED"
+  start || die "$service does not get well with the copy; what was there: --back $service"
+  echo "restore: $service is back after $SECONDS s; what was there is kept until --forget $service"
+  # The copy may be older than the password that the desk uses there now.
+  uv run stack/bootstrap.py
+  docker compose up --detach --wait
+}
+
+case ${1:-} in
+  --back)
+    [ $# -eq 2 ] || die "say which service"
+    know "$2"
+    exists "$kept" || die "nothing is kept from before a restore of $service"
+    docker compose stop "${parts[@]}"
+    put_back || die "what was there could not be put back: docs/uk/runbooks/backups.md"
+    start || die "what was there is back, but $service does not get well"
+    uv run stack/bootstrap.py
+    echo "restore: $service has what was there before the restore"
+    ;;
+  --forget)
+    [ $# -eq 2 ] || die "say which service"
+    know "$2"
+    sql "DROP DATABASE IF EXISTS \"$kept\" WITH (FORCE)"
+    [ "$service" != gitea ] || gitea_files forget
+    echo "restore: nothing is kept from before the restore of $service"
+    ;;
+  "" | -*) die "say which service" ;;
+  *)
+    [ $# -le 2 ] || die "a service and one snapshot"
+    know "$1"
+    restore "${@:2}"
+    ;;
+esac

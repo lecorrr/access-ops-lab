@@ -5,8 +5,13 @@ The emergency administrators from .env are used here and nowhere else. Afterward
 with accounts of its own, whose passwords only OpenBao has and which the desk itself replaces.
 
     uv run stack/bootstrap.py
+    uv run stack/bootstrap.py --new-secret    a new secret for the desk's client in Keycloak
+
+The second is a yearly duty of a person: the desk may manage people there, but not clients, so
+it cannot replace this one itself.
 """
 
+import argparse
 import os
 import secrets
 import subprocess
@@ -213,6 +218,29 @@ def _connector_client(realm: Realm, kept: BaoSecrets) -> None:
     store(kept, path, {"client_id": "access-ops", "current": secret})
 
 
+def new_secret(env: dict[str, str], kept: BaoSecrets) -> None:
+    """Keycloak first and OpenBao second: between them the desk waits, and tries again."""
+    path = "ops/services/keycloak"
+    realm = Realm(env["KEYCLOAK_ADMIN_PASSWORD"])
+    client_id = realm.client_id("access-ops")
+    before = stored(kept, path)
+    issued = realm.call("POST", f"/admin/realms/{REALM}/clients/{client_id}/client-secret").json()
+    store(kept, path, {"client_id": "access-ops", "current": issued["value"]})
+    if not _lets_in(stored(kept, path)):
+        raise RuntimeError("Keycloak refuses the secret that it has just issued")
+    if _lets_in(before):
+        raise RuntimeError("Keycloak still takes the old secret")
+
+
+def _lets_in(secret: str) -> bool:
+    answer = client(KEYCLOAK).post(
+        f"/realms/{REALM}/protocol/openid-connect/token",
+        data={"grant_type": "client_credentials"},
+        auth=("access-ops", secret),
+    )
+    return answer.is_success
+
+
 # --- the other services
 
 
@@ -331,8 +359,15 @@ STEPS: dict[str, Callable[[dict[str, str], BaoSecrets], None]] = {
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--new-secret", action="store_true", help="for the client in Keycloak")
+    chosen = parser.parse_args()
     env = read_env()
     kept = BaoSecrets(OpenBao(OPENBAO, env["OPENBAO_ROLE_ID"], env["OPENBAO_SECRET_ID"]))
+    if chosen.new_secret:
+        new_secret(env, kept)
+        print("Keycloak: the new secret works, the old one does not")
+        return 0
     for name, step in STEPS.items():
         step(env, kept)
         print(f"{name}: ready")

@@ -118,6 +118,9 @@ services:
       MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"
       MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
       MM_PLUGINSETTINGS_ENABLE: "false"
+      # Attachments would lie in a volume that only Mattermost can read, so no copy would have
+      # them. Files go to the shared drive, where access to them is managed too.
+      MM_FILESETTINGS_ENABLEFILEATTACHMENTS: "false"
     ports: ["127.0.0.1:8403:8065"]
     volumes:
       - mattermost-config:/mattermost/config
@@ -177,6 +180,7 @@ services:
       OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
       OPENBAO_WEB_ROLE_ID: ${OPENBAO_WEB_ROLE_ID}
       OPENBAO_WEB_SECRET_ID: ${OPENBAO_WEB_SECRET_ID}
+      OPENBAO_ADMIN_PASSWORD: ${OPENBAO_ADMIN_PASSWORD}
       BAO_ADDR: http://127.0.0.1:8200
     ports: ["127.0.0.1:8407:8200"]
     volumes:

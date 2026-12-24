@@ -2,12 +2,13 @@
 
 import json
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
 from accessops.registers.models import BackupState, RestoreDrill
 from accessops.usecases import backups
-from accessops.usecases.base import DeskError
+from accessops.usecases.base import DeskError, NotFound
 from tests.world import OPERATOR, OWNER, World
 
 
@@ -115,6 +116,55 @@ def test_a_new_copy_does_not_make_an_unreadable_repository_good(settled: World) 
     settled.vault.is_damaged = False
     settled.run_due()
     assert BackupState.objects.get(service="code").problem == ""
+
+
+# --- taking a copy out, to bring a service back from it
+
+
+def fetch(world: World, target: Path, which: str = "") -> backups.Fetched:
+    return backups.fetch(world.company, "code", world.vault, target, which)
+
+
+def test_the_newest_copy_is_fetched_unless_another_one_is_named(
+    settled: World, tmp_path: Path
+) -> None:
+    back_up(settled)
+    settled.later(hours=1)
+    back_up(settled)
+    target = tmp_path / "restore"
+    newest = fetch(settled, target)
+    assert newest.snapshot.snapshot_id == "code-2"
+    assert (newest.folder / "databases/code.dump").is_file()
+    assert target.stat().st_mode & 0o077 == 0  # people's data: for nobody else on the server
+    (target / "left from before").touch()
+    assert fetch(settled, target, "code-1").snapshot.snapshot_id == "code-1"
+    assert not (target / "left from before").exists()
+
+
+def test_a_copy_has_to_be_named_well_enough_to_tell_it_from_the_others(
+    settled: World, tmp_path: Path
+) -> None:
+    with pytest.raises(NotFound, match="0 copies fit at all"):
+        fetch(settled, tmp_path / "restore")
+    back_up(settled)
+    back_up(settled)
+    with pytest.raises(NotFound, match="2 copies fit code"):
+        fetch(settled, tmp_path / "restore", "code")
+    with pytest.raises(NotFound, match="0 copies fit other"):
+        fetch(settled, tmp_path / "restore", "other")
+
+
+@pytest.mark.parametrize("lost", ["databases/code.dump", "files/code/repos/app.git/HEAD"])
+def test_nothing_is_brought_back_from_a_copy_that_has_lost_something(
+    lost: str, settled: World, tmp_path: Path
+) -> None:
+    back_up(settled)
+    (settled.vault.folder / "code-1" / lost).unlink()
+    with pytest.raises(DeskError, match="not what was put into the copy"):
+        fetch(settled, tmp_path / "restore")
+
+
+# --- whose turn it is
 
 
 def test_the_drill_goes_to_the_service_that_waited_longest(settled: World) -> None:

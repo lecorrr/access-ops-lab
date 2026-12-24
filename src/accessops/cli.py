@@ -52,6 +52,11 @@ def _parser() -> argparse.ArgumentParser:
     copy = add("back-up", "make a copy of a service now, and wait until it is there")
     copy.add_argument("service")
     copy.add_argument("--wait", type=int, default=600, metavar="SECONDS")
+    fetch = add("fetch-copy", "take a copy out of the repository, for scripts/restore.sh")
+    fetch.add_argument("service")
+    fetch.add_argument("snapshot", nargs="?", default="", help="how its id begins; else the newest")
+    tool = add("restic", "run restic itself on the repository of the copies")
+    tool.add_argument("arguments", nargs=argparse.REMAINDER)
     page = add("docs", "write the register as a page that people can read")
     page.add_argument("file", type=Path)
     page.add_argument("--check", action="store_true", help="only say whether it is up to date")
@@ -126,6 +131,25 @@ def _back_up(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str
     print(f"{chosen.service}: {order.result}")
 
 
+def _fetch_copy(
+    chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]
+) -> None:
+    from accessops import wiring
+    from accessops.settings import folder
+    from accessops.usecases import backups
+
+    target = folder("DESK_WORK_DIR") / "restore"
+    found = backups.fetch(company, chosen.service, wiring.restic(), target, chosen.snapshot)
+    copy = found.snapshot
+    print(f"{found.folder}: copy {copy.snapshot_id[:8]} of {copy.taken_at:%Y-%m-%d %H:%M:%S} UTC")
+
+
+def _restic(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]) -> int:
+    from accessops import wiring
+
+    return wiring.restic().by_hand(chosen.arguments)
+
+
 def _docs(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]) -> int:
     from accessops.company.page import register_page
 
@@ -192,6 +216,8 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Company, Mapping[str, Runbook]
     "prepare-backups": _prepare_backups,
     "ask": _ask,
     "back-up": _back_up,
+    "fetch-copy": _fetch_copy,
+    "restic": _restic,
     "docs": _docs,
     "import-users": _import_users,
     "new-password": _new_password,

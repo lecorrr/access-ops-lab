@@ -35,10 +35,12 @@ from accessops.ports import (
 from accessops.settings import folder, required
 
 COPIER = "ops/databases/backup"
-# Gitea builds these again by itself, and they change while we copy.
+# Gitea builds these again by itself, and they change while we copy. The last three are what
+# scripts/restore.sh keeps from before a restore, and what it is moving.
 GITEA_REBUILDS = frozenset(
-    {"data/indexers", "data/queues", "data/sessions", "data/tmp", "data/log", "tmp"}
-)
+    {"data/indexers", "data/queues", "data/sessions", "data/tmp", "data/log", "tmp",
+     "before-restore", "before-restore.part", "thrown-away"}
+)  # fmt: skip
 
 
 def _openbao() -> OpenBao:

@@ -17,6 +17,11 @@ listener "tcp" {
   tls_disable = true
 }
 
+# Who read which password, and when. The values themselves are hashed.
+audit "file" "log" {
+  options = { file_path = "stdout" }
+}
+
 seal "static" {
   current_key_id = "lab-1"
   current_key    = "env://OPENBAO_SEAL_KEY"
@@ -39,6 +44,51 @@ initialize "store" {
       type        = "kv"
       description = "First passwords, each read once by its owner"
       options     = { version = "2" }
+    }
+  }
+}
+
+# The way in for people. A keeper reads the passwords of the services when the desk cannot. The
+# emergency account from .env lets keepers in and shows them out, and reads no password itself.
+initialize "keepers" {
+  request "keeper-policy" {
+    operation = "update"
+    path      = "sys/policies/acl/keeper"
+    data = {
+      policy = <<-RULES
+        path "ops/data/*"     { capabilities = ["read"] }
+        path "ops/metadata/*" { capabilities = ["read", "list"] }
+      RULES
+    }
+  }
+  request "doorkeeper-policy" {
+    operation = "update"
+    path      = "sys/policies/acl/doorkeeper"
+    data = {
+      policy = <<-RULES
+        path "auth/userpass/users" { capabilities = ["list"] }
+        path "auth/userpass/users/*" {
+          capabilities       = ["create", "read", "update", "delete"]
+          allowed_parameters = { "password" = [], "token_policies" = [["keeper"]] }
+        }
+        path "sys/leases/revoke-prefix/auth/userpass/login/*" { capabilities = ["update", "sudo"] }
+      RULES
+    }
+  }
+  request "userpass" {
+    operation = "update"
+    path      = "sys/auth/userpass"
+    data = {
+      type   = "userpass"
+      config = { default_lease_ttl = "15m", max_lease_ttl = "1h" }
+    }
+  }
+  request "doorkeeper" {
+    operation = "update"
+    path      = "auth/userpass/users/root-admin"
+    data = {
+      password       = { eval_type = "string", eval_source = "env", env_var = "OPENBAO_ADMIN_PASSWORD" }
+      token_policies = ["doorkeeper"]
     }
   }
 }

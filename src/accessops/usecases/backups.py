@@ -1,7 +1,9 @@
 """Copies, the daily look at them, and restores that prove they are worth something."""
 
 import json
+import shutil
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,6 +21,7 @@ from accessops.usecases.base import (
     RUNNER,
     Actor,
     DeskError,
+    NotFound,
     need_operator,
     only_one,
     record,
@@ -126,6 +129,38 @@ def _check_one(
         },
     )
     return state
+
+
+@dataclass(frozen=True, slots=True)
+class Fetched:
+    snapshot: Snapshot
+    folder: Path
+
+
+def fetch(company: Company, service_id: str, vault: Vault, target: Path, which: str) -> Fetched:
+    """Take a copy out of the repository, to bring the service back from it by hand.
+
+    The desk itself never writes over a live database. This needs none of its own tables, because
+    they may be what is lost.
+    """
+    service = service_of(company, service_id)
+    fitting = [one for one in vault.snapshots(service.id) if one.snapshot_id.startswith(which)]
+    if not fitting or (which and len(fitting) > 1):
+        raise NotFound(f"{service.id}: {len(fitting)} copies fit {which or 'at all'}")
+    snapshot = max(fitting, key=lambda one: one.taken_at)
+    # Whatever an earlier restore has left there is somebody's data as well.
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(mode=0o700)
+    folder = vault.restore(snapshot.snapshot_id, target)
+    manifest = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+    broken = [f"databases/{name}.dump" for name in manifest["databases"]
+              if not (folder / "databases" / f"{name}.dump").is_file()]  # fmt: skip
+    for name, files in manifest["files"].items():
+        found = differences(_named(name, files), _named(name, checksums(folder / "files" / name)))
+        broken += [one.name for one in found]
+    if broken:
+        raise DeskError(f"{service.id}: not what was put into the copy: {', '.join(broken[:5])}")
+    return Fetched(snapshot, folder)
 
 
 def choose_drill(company: Company) -> str | None:

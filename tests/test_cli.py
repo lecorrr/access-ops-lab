@@ -12,6 +12,7 @@ from accessops import __version__, runner, wiring
 from accessops.cli import main
 from accessops.company import Company, Runbook
 from accessops.registers.models import BackupState, Grant, KnownAccount, Order, Person
+from accessops.usecases import backups
 from tests.world import DEVELOPER, OPERATOR, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +82,33 @@ def test_back_up_does_not_wait_for_ever(
     monkeypatch.setattr("time.sleep", lambda seconds: None)
     assert main(["back-up", "code", "--wait", "0"]) == 1
     assert "is the runner up?" in capsys.readouterr().err
+
+
+def test_a_copy_is_fetched_for_whoever_restores_a_service(
+    settled: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    monkeypatch.setattr(wiring, "restic", lambda: settled.vault)
+    monkeypatch.setenv("DESK_WORK_DIR", str(tmp_path))
+    operator = settled.actor(OPERATOR)
+    backups.back_up(operator, settled.company, "code", settled.outside, settled.now)
+    assert main(["fetch-copy", "code"]) == 0
+    said = capsys.readouterr().out
+    assert said.startswith(f"{tmp_path}/restore/restored: copy code-1 of 20")
+    assert main(["fetch-copy", "code", "b1a2"]) == 1
+    assert "0 copies fit b1a2" in capsys.readouterr().err
+
+
+def test_restic_gets_the_words_as_they_were_typed(monkeypatch: pytest.MonkeyPatch) -> None:
+    typed: list[list[str]] = []
+
+    def by_hand(arguments: list[str]) -> int:
+        typed.append(arguments)
+        return 3
+
+    monkeypatch.setattr(wiring, "restic", lambda: SimpleNamespace(by_hand=by_hand))
+    assert main(["restic", "snapshots", "--tag", "gitea", "--json"]) == 3
+    assert typed == [["snapshots", "--tag", "gitea", "--json"]]
 
 
 def test_docs_writes_the_register_and_notices_when_it_is_stale(

@@ -47,6 +47,8 @@ GENERATED: dict[str, Callable[[], str]] = {
     "OPENBAO_SECRET_ID": password,
     "OPENBAO_WEB_ROLE_ID": password,
     "OPENBAO_WEB_SECRET_ID": password,
+    # Lets people in who may read the passwords of the services, and reads none itself.
+    "OPENBAO_ADMIN_PASSWORD": password,
     # Backups: the repository's encryption password, the account on the backup server, and the
     # throwaway database where restores are tried.
     "RESTIC_PASSWORD": password,

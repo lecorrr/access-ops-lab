@@ -121,6 +121,17 @@ def test_not_even_the_desk_can_delete_a_copy(
 
 
 @real
+def test_a_person_can_run_restic_by_hand(
+    repository: Callable[..., Restic], folder: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    vault, service = repository(), f"contract-{secrets.token_hex(4)}"
+    kept = vault.store(folder, service)
+    assert vault.by_hand(["snapshots", "--tag", service, "--compact"]) == 0
+    assert kept.snapshot_id[:8] in capfd.readouterr().out
+    assert vault.by_hand(["restore", "nonsense", "--target", "/nowhere"]) == 1
+    assert "no matching ID found" in capfd.readouterr().err
+
+
 def test_a_wrong_key_and_a_wrong_account_are_refused(repository: Callable[..., Restic]) -> None:
     with pytest.raises(Refused):
         repository(password="a guess").snapshots("code")

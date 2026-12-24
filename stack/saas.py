@@ -2,7 +2,8 @@
 """The user lists that the admin pages of the paid services would export.
 
 The lab has no CRM and no mail server. These lists come from the same standards as the register,
-so they agree with it, except for the slips below: the kind that real lists are full of.
+so they agree with it, except for the slips below: the kind that real lists are full of. Only
+OpenBao is really here, so whoever is on its list is let into it as well.
 
     uv run stack/saas.py            write the lists and hand them to the desk
     uv run stack/saas.py --write    only write them, to upload stack/saas/*.csv on the pages
@@ -11,12 +12,15 @@ so they agree with it, except for the slips below: the kind that real lists are 
 import argparse
 import csv
 import random
+import secrets
 import subprocess
 import sys
 import time
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+
+import httpx
 
 from accessops.company import Company, load
 from accessops.connectors.tables import USER_COLUMNS, HrFile
@@ -25,6 +29,7 @@ from accessops.core.logins import login_for
 
 ROOT = Path(__file__).resolve().parents[1]
 LISTS = ROOT / "stack/saas"
+OPENBAO = "http://localhost:8407"
 WAIT_SECONDS = 180
 
 
@@ -94,6 +99,19 @@ def write(company: Company, today: date) -> list[Path]:
     return written
 
 
+def let_keepers_in(names: list[str]) -> None:
+    """The first password is a random one that nobody keeps: a keeper comes and types their own."""
+    lines = (ROOT / ".env").read_text().splitlines()
+    password = next(one.partition("=")[2] for one in lines if one.startswith("OPENBAO_ADMIN_"))
+    with httpx.Client(base_url=f"{OPENBAO}/v1/auth/userpass", trust_env=False, timeout=30) as bao:
+        login = bao.post("/login/root-admin", json={"password": password}).raise_for_status()
+        bao.headers["X-Vault-Token"] = login.json()["auth"]["client_token"]
+        inside = bao.request("LIST", "/users").raise_for_status().json()["data"]["keys"]
+        for name in set(names) - set(inside):
+            keeper = {"password": secrets.token_urlsafe(24), "token_policies": ["keeper"]}
+            bao.post(f"/users/{name}", json=keeper).raise_for_status()
+
+
 def hand_over(path: Path) -> None:
     """Import one list. The runner may still be reading the HR table for the first time."""
     until = time.monotonic() + WAIT_SECONDS
@@ -116,10 +134,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="do not import them")
     chosen = parser.parse_args()
-    lists = write(load(ROOT / "company"), datetime.now(UTC).date())
+    company, today = load(ROOT / "company"), datetime.now(UTC).date()
+    lists = write(company, today)
     if chosen.write:
         print(f"wrote {len(lists)} lists to {LISTS.relative_to(ROOT)}")
         return 0
+    let_keepers_in(list(usual(company, "openbao", today)))
     for path in lists:
         hand_over(path)
     return 0

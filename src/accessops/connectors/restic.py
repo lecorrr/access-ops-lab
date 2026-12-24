@@ -75,6 +75,11 @@ class Restic:
         except NotThere:
             self._run(["init"])
 
+    def by_hand(self, arguments: Sequence[str]) -> int:
+        """For a person at the console: restic asks, answers and chooses the exit code itself."""
+        command = ["restic", *arguments]
+        return subprocess.run(command, env=self._environment, check=False).returncode  # noqa: S603
+
     def _listed(self, which: Sequence[str]) -> list[_Snapshot]:
         said = self._run(["snapshots", "--json", *which])
         try:
