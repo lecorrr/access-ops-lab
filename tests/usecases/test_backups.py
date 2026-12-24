@@ -110,6 +110,11 @@ def test_a_new_copy_does_not_make_an_unreadable_repository_good(settled: World) 
     known = BackupState.objects.get(service="code")
     assert known.taken_at == settled.now
     assert known.problem.startswith("сховище не пройшло перевірку")
+    # Somebody may have repaired it, and nobody should wait until tomorrow to learn that.
+    assert settled.last_run("backup-check").outcome == "asked"
+    settled.vault.is_damaged = False
+    settled.run_due()
+    assert BackupState.objects.get(service="code").problem == ""
 
 
 def test_the_drill_goes_to_the_service_that_waited_longest(settled: World) -> None:

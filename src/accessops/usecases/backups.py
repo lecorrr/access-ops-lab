@@ -16,6 +16,7 @@ from accessops.ports import NotThere, Outside, OutsideError, Vault
 from accessops.registers.models import BackupState, RestoreDrill
 from accessops.usecases.base import (
     DESK_CHANNEL,
+    RUNNER,
     Actor,
     DeskError,
     need_operator,
@@ -24,6 +25,7 @@ from accessops.usecases.base import (
     service_of,
     tell_all,
 )
+from accessops.usecases.controls import ask_to_run
 
 MANIFEST = "manifest.json"
 UNREADABLE = "сховище не пройшло перевірку"
@@ -63,11 +65,13 @@ def _look_again(company: Company, service: Service, vault: Vault, now: datetime)
     """The pages and the monitoring learn of a new copy now and not from tomorrow's check.
 
     Whether the whole repository can be read takes long to find out. A bad verdict about that
-    stays until the daily check gives a better one.
+    stays until it is checked again, and this asks for it.
     """
     known = BackupState.objects.filter(service=service.id).first()
     unreadable = known.problem if known and known.problem.startswith(UNREADABLE) else ""
     _check_one(company, service, vault, unreadable, now)
+    if unreadable:
+        ask_to_run(RUNNER, company, "backup-check", now)
 
 
 def _made(folder: Path) -> Path:

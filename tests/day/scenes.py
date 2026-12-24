@@ -251,22 +251,26 @@ class Day:
         self.operator.open("/tasks/")
         self.operator.upload("/services/crm/users/", "crm.csv", old)
         self.story.proves(
-            self.operator.open("/findings/").row("denys.savenko"),
-            "у вивантаженому списку є людина, яка вже не працює",
+            "denys.savenko" in self._to_do_in("CRM"),
+            "у вивантаженому списку є людина, яка вже не працює: завдання закрити запис",
         )
         self.operator.run_control("seats")
         before = self.operator.open("/costs/").blocks["li"]
         self.operator.open("/tasks/")
         self.operator.upload("/services/crm/users/", "crm.csv", fresh)
-        page = self.operator.open("/findings/")
         self.story.proves(
-            "denys.savenko" not in page.blocks["section"][0],
+            "denys.savenko" not in self._to_do_in("CRM"),
             "запис закрили в CRM, свіжий список це довів",
         )
         self.operator.run_control("seats")
         after = self.operator.open("/costs/").blocks["li"]
         money = [one for one in (*before, *after) if "місяць" in one or "не платити" in one]
         self.story.tell(f"Витрати до: {', '.join(money[:2])}; після: {', '.join(money[2:])}")
+
+    def _to_do_in(self, service: str) -> str:
+        """What the page of work by hand says about one service."""
+        sections = self.operator.open("/tasks/").blocks["section"]
+        return next(one for one in sections if one.startswith(service))
 
     def _crm_lists(self) -> tuple[str, str]:
         """What the CRM's admin page exports, before and after the leaver is closed there."""
@@ -319,15 +323,16 @@ class Day:
         self.operator.press(
             "Закрити весь доступ", note="Останній день сьогодні, техніку здано; просить керівник"
         )
+        # One service after the other, so each is asked until it is its turn.
         self.story.until(
             "закриття в Gitea", lambda: not self.lab.gitea_knows(who.login, password), 90
         )
-        self.story.proves(
-            not self.lab.gitea_knows(who.login, password), "пароль Gitea більше не працює"
-        )
-        self.story.proves(
-            not self.lab.mattermost_knows(self.chats[who.login]), "відкрита сесія в чаті померла"
-        )
+        self.story.proves(True, "пароль Gitea більше не працює")
+        self.story.until(
+            "закриття в чаті",
+            lambda: not self.lab.mattermost_knows(self.chats[who.login]), 90,
+        )  # fmt: skip
+        self.story.proves(True, "відкрита сесія в чаті померла")
         self.story.proves(not who.sees("/mine/"), "служба доступів людину більше не пускає")
         for row in [one for one in self.operator.open("/tasks/").blocks["tr"] if who.login in one]:
             self.story.tell(f"Вручну: {row[:90]}")

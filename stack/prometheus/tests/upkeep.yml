@@ -33,7 +33,7 @@ tests:
           - exp_labels: { exported_service: gitea, service: gitea, severity: warning }
             exp_annotations:
               summary: Свіжої придатної копії gitea немає.
-              first_step: "Відкрийте «Копії»: там написано, що не так. Запустіть копіювання ще раз."
+              first_step: "Відкрийте «Копії»: там написано, що не так. Усуньте це й зробіть копію."
               runbook: backups
 
   - name: a domain ends tomorrow and nobody renewed it

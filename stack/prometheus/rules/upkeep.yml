@@ -17,7 +17,7 @@ groups:
         labels: { severity: warning, service: "{{ $labels.exported_service }}" }
         annotations:
           summary: "Свіжої придатної копії {{ $labels.exported_service }} немає."
-          first_step: "Відкрийте «Копії»: там написано, що не так. Запустіть копіювання ще раз."
+          first_step: "Відкрийте «Копії»: там написано, що не так. Усуньте це й зробіть копію."
           runbook: backups
 
       # The owner, the deputy and the channel have been told by now, several times.
