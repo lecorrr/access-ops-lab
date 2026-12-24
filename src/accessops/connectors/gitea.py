@@ -63,13 +63,13 @@ class Gitea:
             "must_change_password": True,
         }
         answer = self._api.call(
-            "POST", "/api/v1/admin/users", also={422}, json=body, auth=self._auth()
+            "POST", "/api/v1/admin/users", also={409, 422}, json=body, auth=self._auth()
         )
+        # Before 28.0 a taken login and a taken address were a 422 like any other mistake. Both are
+        # understood, so that Gitea can be updated, and put back, under a running desk.
+        if answer.status_code == 409 or "already" in str(answer.json().get("message", "")):
+            raise AlreadyThere(f"gitea: an account like {who.login} exists")
         if answer.status_code == 422:
-            problem = str(answer.json().get("message", ""))
-            # "user already exists" for a login, "e-mail already in use" for an address.
-            if "already" in problem:
-                raise AlreadyThere(f"gitea: an account like {who.login} exists")
             raise OutsideError(f"gitea: the account {who.login} was not accepted")
         if role == ADMIN:
             try:
