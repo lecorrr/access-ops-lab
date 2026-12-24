@@ -39,7 +39,9 @@ remember() { # NAME=VALUE..., all of them in one step
 
 start() { # VERSION
   DESK_VERSION=$1 docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" \
-    "${PARTS[@]}"
+    "${PARTS[@]}" &&
+    # It has no version. A lab older than it has none yet, and one that runs is left as it is.
+    docker compose up --detach --no-deps --wait --wait-timeout "$WAIT_SECONDS" front
 }
 
 have_images() { # VERSION

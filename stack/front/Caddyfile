@@ -1,0 +1,44 @@
+# What browsers talk to. The desk has eight threads, and they are for work: eight visitors on a bad
+# line, or eight connections that say nothing, would stop it for everybody. Here a request is waited
+# for until all of it has come, and an answer is taken off the desk's hands at once.
+# After a change here: docker compose restart front
+{
+	admin off
+	persist_config off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
+}
+
+# In a company the name of the desk stands beside the port, `desk.example.com, :8080 {`, and Caddy gets
+# the certificate for it. For that, compose.yaml publishes 80 and 443 and keeps /data in a volume. The
+# port stays for the health check and the monitoring.
+:8080 {
+	# The largest thing that people send is the user list of a service, 2 MB.
+	request_body {
+		max_size 4MiB
+	}
+	reverse_proxy web:8000 {
+		request_buffers 4MiB
+		response_buffers 4MiB
+		# While another version of the desk starts, people wait a little and see no error.
+		lb_try_duration 30s
+		transport http {
+			# Shorter than the 75 seconds of the desk, or a request now and then meets a
+			# connection that has just been closed.
+			keepalive 60s
+		}
+	}
+	handle_errors 413 {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Завелике: служба доступів приймає не більше 4 МБ за раз." 413
+	}
+	handle_errors {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Служба доступів зараз не відповідає. Спробуйте за хвилину." {err.status_code}
+	}
+}

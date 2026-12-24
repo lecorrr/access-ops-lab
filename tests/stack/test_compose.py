@@ -50,8 +50,16 @@ def test_the_pages_reach_only_what_they_work_with() -> None:
     assert neighbours == {
         "postgres", "migrate", "keycloak", "openbao",
         # They come to the pages, which is why they are on the same network.
-        "prometheus", "alertmanager", "blackbox",
+        "front", "prometheus", "alertmanager", "blackbox",
     }  # fmt: skip
+
+
+def test_people_reach_the_pages_through_the_front_and_no_other_way() -> None:
+    """The pages have eight threads. Without the front, eight slow visitors are all it takes."""
+    assert "ports" not in SERVICES["web"]
+    assert SERVICES["front"]["ports"]
+    neighbours = {name for name in SERVICES if networks(name) & networks("front")} - {"front"}
+    assert neighbours == {"web", "blackbox"}
 
 
 def test_the_pages_have_no_key_of_the_runner() -> None:

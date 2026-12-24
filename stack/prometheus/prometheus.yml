@@ -26,7 +26,8 @@ scrape_configs:
       - { targets: ["http://openbao:8200/v1/sys/health"], labels: { service: openbao } }
       - { targets: ["http://backup-server:8000/metrics"], labels: { service: backup-server } }
       - { targets: ["http://alertmanager:9093/-/healthy"], labels: { service: monitoring } }
-      - { targets: ["http://web:8000/health/"], labels: { service: desk } }
+      # The way people come, so a front that has died is noticed too.
+      - { targets: ["http://front:8080/health/"], labels: { service: desk } }
     relabel_configs: &probe
       - { source_labels: [__address__], target_label: __param_target }
       - { source_labels: [__param_target], target_label: instance }

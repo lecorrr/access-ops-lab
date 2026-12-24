@@ -330,7 +330,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
-    networks: [databases, services, pages, watch]
+    networks: [databases, services, pages, watch, entrance]
 
   # The machine itself: its disk, memory and processors.
   node-exporter:
@@ -357,7 +357,7 @@ services:
   # What is outside a real company: its public sites and the registry of its domains.
   outside:
     <<: *service
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    image: &caddy caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     user: "1000:1000"
     read_only: true
     tmpfs: ["/tmp", "/config:uid=1000", "/data:uid=1000"]
@@ -398,8 +398,29 @@ services:
       postgres: { condition: service_healthy }
     networks: [registers]
 
-  # The only thing that people open. It has its tables, the sign-in service and the envelopes,
-  # and no key of any service that the desk looks after.
+  # What browsers talk to. It passes whole requests on, so a slow visitor holds up nobody else.
+  front:
+    <<: *service
+    image: *caddy
+    user: "1000:1000"
+    ports: ["127.0.0.1:8400:8080"]
+    read_only: true
+    tmpfs: ["/tmp", "/config:uid=1000", "/data:uid=1000"]
+    volumes: ["./stack/front/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    mem_limit: 256m
+    healthcheck:
+      # All the way to the desk and back, as people go.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/"]
+      interval: 10s
+      timeout: 6s
+      retries: 4
+      start_period: 20s
+    depends_on:
+      web: { condition: service_healthy }
+    networks: [entrance]
+
+  # The pages. They have their tables, the sign-in service and the envelopes, and no key of any
+  # service that the desk looks after.
   web:
     <<: *service
     image: access-ops-lab/web:${DESK_VERSION:-dev}
@@ -416,11 +437,10 @@ services:
       DESK_SIGN_IN_URL_INSIDE: http://keycloak:8080/realms/dzvin
       DESK_OIDC_CLIENT_SECRET: ${DESK_OIDC_CLIENT_SECRET}
       DESK_ALERT_TOKEN: ${DESK_ALERT_TOKEN}
-      # The last name is what the monitoring calls it by.
-      DESK_HOSTS: localhost,127.0.0.1,web
-      # Only here, where everything is on one machine. Anywhere else a proxy ends the TLS.
+      # The last two are what the monitoring calls it by.
+      DESK_HOSTS: localhost,127.0.0.1,front,web
+      # Only here, where everything is on one machine. Anywhere else the front ends the TLS.
       DESK_HTTPS: "false"
-    ports: ["127.0.0.1:8400:8000"]
     read_only: true
     tmpfs: ["/tmp"]
     mem_limit: 384m
@@ -432,7 +452,7 @@ services:
       start_period: 20s
     depends_on:
       migrate: { condition: service_completed_successfully }
-    networks: [registers, pages]
+    networks: [registers, pages, entrance]
 
   runner:
     <<: *service
@@ -522,13 +542,14 @@ volumes:
   alertmanager-data:
   runner-work:
 
-# Who can reach whom. The pages see the tables of the desk, the sign-in service, the envelopes and
-# the monitoring, which has to reach them. They share no network with the other services, not even
-# the one these reach PostgreSQL by.
+# Who can reach whom. The pages see the front, the tables of the desk, the sign-in service, the
+# envelopes and the monitoring, which has to reach them. They share no network with the other
+# services, not even the one these reach PostgreSQL by. The front sees the pages and nothing else.
 networks:
   databases:
   registers:
   services:
   pages:
+  entrance:
   backups:
   watch:

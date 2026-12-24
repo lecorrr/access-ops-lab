@@ -104,7 +104,7 @@ down:
 	$(TAKE_DOWN)
 
 logs:
-	$(COMPOSE) logs --follow --tail 100 web runner
+	$(COMPOSE) logs --follow --tail 100 front web runner
 
 clean:
 	$(TAKE_DOWN) --volumes --remove-orphans
@@ -139,8 +139,10 @@ check-stack: env
 		check-config /etc/alertmanager/alertmanager.yml
 	$(COMPOSE) run --rm --no-deps -T blackbox \
 		--config.file=/etc/blackbox/blackbox.yml --config.check
-	$(COMPOSE) run --rm --no-deps -T outside \
-		caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+	for proxy in outside front; do \
+		$(COMPOSE) run --rm --no-deps -T $$proxy \
+			caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile || exit 1; \
+	done
 
 tests-image:
 	$(COMPOSE) --profile tests build stack-tests
