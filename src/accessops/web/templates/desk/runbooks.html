@@ -4,11 +4,19 @@
 <h1>Інструкції</h1>
 <p class="lead">За ними працює будь-хто зі зміни. Перечитайте й виправте те, що вже не так.</p>
 <section class="card">
+  <h2>Робота</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Інструкція</th><th>Перечитано</th></tr></thead>
+    <tbody>{% for one in duties %}
+      <tr><td><a href="{% url 'runbook' one.slug %}">{{ one.title }}</a></td><td>{{ one.reread_on|date:"d.m.Y" }}, {{ names|pick:one.reread_by }}</td></tr>
+    {% empty %}<tr><td colspan="2" class="none">Ще немає.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Сервіси</h2>
   <div class="wide"><table>
     <thead><tr><th>Інструкція</th><th>Про що</th><th>Перечитано</th></tr></thead>
-    <tbody>{% for one, services in rows %}
-      <tr><td><a href="{% url 'runbook' one.slug %}">{{ one.title }}</a></td><td>{{ services|join:", " }}</td>
-        <td>{{ one.reread_on|date:"d.m.Y" }}, {{ names|pick:one.reread_by }}</td></tr>
+    <tbody>{% for one, about in services %}
+      <tr><td><a href="{% url 'runbook' one.slug %}">{{ one.title }}</a></td><td>{{ about|join:", " }}</td><td>{{ one.reread_on|date:"d.m.Y" }}, {{ names|pick:one.reread_by }}</td></tr>
     {% endfor %}</tbody></table></div>
 </section>
 {% endblock %}

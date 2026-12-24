@@ -2,11 +2,11 @@
 
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET
-from markdown_it import MarkdownIt
 
-from accessops.company import words
+from accessops.company import markdown, words
 from accessops.registers.models import (
     BackupState,
     Deadline,
@@ -67,19 +67,18 @@ def service(request: DeskRequest, service_id: str) -> HttpResponse:
     return render(request, "desk/service.html", shown)
 
 
-# Raw HTML in a runbook stays text. The files are ours, and still nobody needs it there.
-_markdown = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
-
-
 @for_people
 @require_GET
 def runbooks(request: DeskRequest) -> HttpResponse:
-    company = register.company()
     used: dict[str, list[str]] = {}
-    for one in company.services:
+    for one in register.company().services:
         used.setdefault(one.runbook, []).append(one.name)
     rows = [(runbook, used.get(slug, [])) for slug, runbook in register.runbooks().items()]
-    return render(request, "desk/runbooks.html", {"rows": rows})
+    shown = {
+        "duties": [runbook for runbook, services in rows if not services],
+        "services": [(runbook, services) for runbook, services in rows if services],
+    }
+    return render(request, "desk/runbooks.html", shown)
 
 
 @for_people
@@ -88,5 +87,6 @@ def runbook(request: DeskRequest, slug: str) -> HttpResponse:
     found = register.runbooks().get(slug)
     if found is None:
         raise NotFound("Такої інструкції немає.")
-    body = mark_safe(_markdown.render(found.text))  # noqa: S308 - rendered with raw HTML off
+    html = markdown.to_html(found.text, lambda other: reverse("runbook", args=[other]))
+    body = mark_safe(html)  # noqa: S308 - rendered with raw HTML off
     return render(request, "desk/runbook.html", {"runbook": found, "body": body})

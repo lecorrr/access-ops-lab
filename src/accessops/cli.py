@@ -23,7 +23,7 @@ from accessops.usecases.errors import DeskError, NotFound
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    chosen = _parser().parse_args(arguments)
+    chosen = build_parser().parse_args(arguments)
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "accessops.settings")
     try:
         django.setup()
@@ -35,7 +35,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         return 1
 
 
-def _parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="accessops", description="The operations desk.")
     parser.add_argument("--version", action="version", version=f"accessops {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")

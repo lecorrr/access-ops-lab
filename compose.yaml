@@ -229,6 +229,7 @@ services:
     image: access-ops-lab/runner:${DESK_VERSION:-dev}
     entrypoint: [restic, --repo, /data/desk, --cache-dir, /tmp/cache]
     command: [snapshots]
+    working_dir: /tmp # a repair puts what it takes out of the repository into the current folder
     restart: "no"
     user: "0:0" # the files belong to the backup server, which has this user and no capabilities
     environment:

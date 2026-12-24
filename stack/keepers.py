@@ -5,6 +5,7 @@
     uv run stack/keepers.py out oksana.hrytsenko     and the sessions they have open end
     uv run stack/keepers.py list                     the user list, in the form the desk reads
     uv run stack/keepers.py read oksana.hrytsenko services/gitea     with the keeper's password
+    uv run stack/keepers.py log                      which people read which password, and when
 
 The first three act as root-admin from .env. That account opens the door and reads no password
 itself; what it does is in the log of OpenBao, like everything else there.
@@ -14,13 +15,16 @@ import argparse
 import csv
 import getpass
 import io
+import json
 import re
+import subprocess
 import sys
+from collections.abc import Iterable, Iterator
 from types import TracebackType
 from typing import Any, Self
 
 import httpx
-from bootstrap import read_env
+from bootstrap import ROOT, read_env
 
 from accessops.connectors.tables import USER_COLUMNS
 
@@ -82,6 +86,28 @@ def table(names: list[str]) -> str:
     return text.getvalue()
 
 
+def server_log() -> list[str]:
+    command = ["docker", "compose", "logs", "--no-log-prefix", "openbao"]
+    done = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True)
+    return done.stdout.splitlines()
+
+
+def readings(log: Iterable[str]) -> Iterator[str]:
+    """What people read, out of a log that also holds the desk's own calls. No value is in it."""
+    for line in log:
+        entry = json.loads(line) if line.startswith("{") else {}
+        who = entry.get("auth", {}).get("display_name", "")
+        asked = entry.get("request", {})
+        path = asked.get("path", "")
+        if entry.get("type") != "response" or not who.startswith("userpass-"):
+            continue
+        if asked["operation"] == "read" and path.startswith("ops/data/"):
+            refused = "" if entry["auth"]["policy_results"]["allowed"] else ", refused"
+            when = entry["time"][:19].replace("T", " ")
+            name, what = who.removeprefix("userpass-"), path.removeprefix("ops/data/")
+            yield f"{when} UTC  {name}  {what}{refused}"
+
+
 def typed(what: str) -> str:
     return getpass.getpass(f"{what}: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
 
@@ -106,13 +132,16 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     what = parser.add_subparsers(dest="what", required=True)
-    for name in ("in", "out", "list", "read"):
+    for name in ("in", "out", "list", "read", "log"):
         command = what.add_parser(name)
-        if name != "list":
+        if name not in ("list", "log"):
             command.add_argument("login", type=login)
         if name == "read":
             command.add_argument("path", help="such as services/gitea or databases/backup")
     chosen = parser.parse_args()
+    if chosen.what == "log":
+        print(*readings(server_log()), sep="\n")
+        return 0
     if chosen.what == "read":
         with Door(chosen.login, typed("Password")) as door:
             print(door.read(chosen.path))

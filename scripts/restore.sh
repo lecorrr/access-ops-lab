@@ -50,8 +50,11 @@ sql() { # STATEMENT [DATABASE]
     psql -U postgres -qAt -v ON_ERROR_STOP=1 -d "${2:-postgres}" -c "$1"
 }
 
-exists() { # DATABASE
-  [ "$(sql "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1 ]
+exists() { # DATABASE; no answer is not a no
+  local found
+  found=$(sql "SELECT count(*) FROM pg_database WHERE datname = '$1'") ||
+    die "PostgreSQL does not answer, and $service may be stopped: docs/uk/runbooks/backups.md"
+  [ "$found" = 1 ]
 }
 
 rename() { # DATABASE NAME

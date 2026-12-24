@@ -1,5 +1,6 @@
 """A register with a mistake in it does not load, and the message says where the mistake is."""
 
+import re
 import shutil
 from collections.abc import Callable
 from datetime import date
@@ -127,6 +128,33 @@ def test_a_runbook_without_its_head_does_not_load(tmp_path: Path, text: str, mes
     runbook(tmp_path, text)
     with pytest.raises(CompanyError, match=message):
         load_runbooks(load(ROOT / "tests/company"), tmp_path)
+
+
+HEAD = "# Назва\n\nПеречитано: 2026-12-01, a.b\n\n"
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "other.md", "general.md#немає-такого", "#немає-такого", "other.md#розділ",
+        "../general.md", "<>", "mailto:a@dzvin.example",
+    ],
+)  # fmt: skip
+def test_a_link_that_leads_nowhere_does_not_load(tmp_path: Path, address: str) -> None:
+    runbook(tmp_path, f"{HEAD}## Розділ\n\nДив. [тут]({address}).\n")
+    shown = "" if address == "<>" else address
+    with pytest.raises(CompanyError, match=re.escape(f"lead nowhere: {shown} in general.md")):
+        load_runbooks(load(ROOT / "tests/company"), tmp_path)
+
+
+def test_a_link_may_lead_to_a_section_a_file_or_a_site(tmp_path: Path) -> None:
+    runbook(
+        tmp_path,
+        f"{HEAD}## Хто бачить «це», і коли?\n\n[тут](#хто-бачить-це-і-коли) [там](general.md)\n"
+        "[і там](general.md#хто-бачить-це-і-коли) <http://localhost:8405/targets#х>\n"
+        "```bash\n# [not a link](nowhere.md)\n```\n",
+    )
+    assert load_runbooks(load(ROOT / "tests/company"), tmp_path).keys() == {"general"}
 
 
 def test_a_service_without_its_runbook_does_not_load(tmp_path: Path) -> None:

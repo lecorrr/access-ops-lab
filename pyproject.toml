@@ -101,7 +101,7 @@ DJANGO_SETTINGS_MODULE = "tests.settings"
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra",
            "-m", "not stack"]
 testpaths = ["tests"]
-pythonpath = [".", "stack"]
+pythonpath = [".", "stack", "scripts"]
 markers = ["stack: needs the running lab (make test-stack)"]
 filterwarnings = ["error"]
 

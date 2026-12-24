@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Give the desk its own accounts in the services of the lab. Safe to run again.
 
-The emergency administrators from .env are used here and nowhere else. Afterwards the desk works
-with accounts of its own, whose passwords only OpenBao has and which the desk itself replaces.
+Only people use the emergency administrators from .env, through the scripts of this folder. The
+desk works with accounts of its own, whose passwords only OpenBao has and which it replaces itself.
 
     uv run stack/bootstrap.py
 """
 
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -32,6 +33,7 @@ GRAFANA = "http://localhost:8404"
 OPENBAO = "http://localhost:8407"
 DESK = "http://localhost:8400"
 REALM = "dzvin"
+KEYCLOAK_ADMIN = "/admin/realms/master/users"  # where the emergency account lives
 TEAM = "dzvin"
 GROUPS = ("employee", "auditor", "operator")
 # Enough to manage people and to see when they last signed in. Not clients, not the realm.
@@ -43,14 +45,16 @@ def read_env() -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
-def remember(name: str, value: str) -> None:
-    """Add to .env what only a running service can make up. The file is replaced in one step."""
-    kept = [line for line in ENV_FILE.read_text().splitlines() if not line.startswith(f"{name}=")]
+def remember(changes: dict[str, str | None]) -> None:
+    """Change .env, or take out what is None now. The file is replaced in one step."""
+    lines = ENV_FILE.read_text().splitlines()
+    kept = [line for line in lines if line.split("=", 1)[0] not in changes]
+    kept += [f"{name}={value}" for name, value in changes.items() if value is not None]
     fresh = ENV_FILE.with_name(".env.new")
     fresh.unlink(missing_ok=True)
     descriptor = os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w") as env:
-        env.write("\n".join([*kept, f"{name}={value}"]) + "\n")
+        env.write("\n".join(kept) + "\n")
     fresh.replace(ENV_FILE)
 
 
@@ -147,11 +151,11 @@ def keycloak(env: dict[str, str], kept: BaoSecrets) -> None:
     actions = f"/admin/realms/{REALM}/authentication/required-actions"
     removal = realm.call("GET", f"{actions}/delete_credential").json()
     realm.call("PUT", f"{actions}/delete_credential", json=removal | {"enabled": False})
-    _sign_in_client(realm, env["DESK_OIDC_CLIENT_SECRET"])
+    sign_in_client(realm, env["DESK_OIDC_CLIENT_SECRET"])
     _connector_client(realm, kept)
 
 
-def _sign_in_client(realm: Realm, secret: str) -> None:
+def sign_in_client(realm: Realm, secret: str) -> None:
     """How people sign in to the desk."""
     body = {
         "clientId": "desk",
@@ -231,7 +235,7 @@ def gitea(env: dict[str, str], kept: BaoSecrets) -> None:
         "username": "desk", "email": "desk@dzvin.example", "password": password,
         "must_change_password": False,
     }  # fmt: skip
-    good(http.post("/api/v1/admin/users", json=body), 422)
+    good(http.post("/api/v1/admin/users", json=body), 409, 422)  # it is there: 422 before 28.0
     changes = {"admin": True, "password": password, "must_change_password": False}
     good(http.patch("/api/v1/admin/users/desk", json=changes))
     store(kept, path, {"login": "desk", "current": password})
@@ -289,11 +293,8 @@ def mattermost(env: dict[str, str], kept: BaoSecrets) -> None:
 
 def alert_hook(env: dict[str, str], kept: BaoSecrets) -> None:
     """A way into the channel for the monitoring alone, for when the desk is what broke."""
-    token = stored(kept, "ops/services/mattermost")
-    http = client(f"{MATTERMOST}/api/v4", headers={"Authorization": f"Bearer {token}"})
-    team_id = good(http.get(f"/teams/name/{TEAM}")).json()["id"]
-    hooks = good(http.get("/hooks/incoming", params={"team_id": team_id, "per_page": 200})).json()
-    hook = next((one for one in hooks if one["display_name"] == "Alertmanager"), None)
+    http, team_id = _chat_of_the_desk(kept)
+    hook = next(iter(_alert_hooks(http, team_id)), None)
     if hook is None:
         channel = good(http.get(f"/teams/{team_id}/channels/name/it-desk")).json()
         body = {
@@ -303,25 +304,48 @@ def alert_hook(env: dict[str, str], kept: BaoSecrets) -> None:
         hook = good(http.post("/hooks/incoming", json=body)).json()
     address = f"http://mattermost:8065/hooks/{hook['id']}"
     if env.get("CHAT_ALERT_HOOK") != address:
-        remember("CHAT_ALERT_HOOK", address)
+        remember({"CHAT_ALERT_HOOK": address})
+
+
+def forget_alert_hook(kept: BaoSecrets) -> None:
+    http, team_id = _chat_of_the_desk(kept)
+    for hook in _alert_hooks(http, team_id):
+        good(http.delete(f"/hooks/incoming/{hook['id']}"))
+
+
+def _chat_of_the_desk(kept: BaoSecrets) -> tuple[httpx.Client, str]:
+    token = stored(kept, "ops/services/mattermost")
+    http = client(f"{MATTERMOST}/api/v4", headers={"Authorization": f"Bearer {token}"})
+    return http, good(http.get(f"/teams/name/{TEAM}")).json()["id"]
+
+
+def _alert_hooks(http: httpx.Client, team_id: str) -> list[dict[str, Any]]:
+    hooks = good(http.get("/hooks/incoming", params={"team_id": team_id, "per_page": 200})).json()
+    return [one for one in hooks if one["display_name"] == "Alertmanager"]
 
 
 def backup_role(env: dict[str, str], kept: BaoSecrets) -> None:
     path = "ops/databases/backup"
-    if _reads_databases(stored(kept, path)):
+    kept_now = stored(kept, path)
+    if kept_now and database_lets_in("backup", "gitea", kept_now):
         return
-    password = secrets.token_urlsafe(32)  # letters, digits, - and _: safe between the quotes
-    statement = f"ALTER ROLE backup PASSWORD '{password}';\n"
-    compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-q",
-            text=statement)  # fmt: skip
+    password = secrets.token_urlsafe(32)
+    set_database_password("backup", password)
     store(kept, path, {"current": password})
 
 
-def _reads_databases(password: str) -> bool:
-    """Asked over the network, as the runner does: on 127.0.0.1 any password is good enough."""
-    if not password:
-        return False
-    ask = "psql --host postgres --username backup --dbname gitea --command 'SELECT 1'"
+def set_database_password(role: str, password: str) -> None:
+    """Letters, digits, - and _ are all that our passwords have, so they are safe in quotes."""
+    if not re.fullmatch(r"[\w-]+", password, re.ASCII):
+        raise ValueError("this password would not be safe inside a statement")
+    statement = f"ALTER ROLE {role} PASSWORD '{password}';\n"
+    compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-q",
+            text=statement)  # fmt: skip
+
+
+def database_lets_in(role: str, database: str, password: str) -> bool:
+    """Asked over the network, as the services do: on 127.0.0.1 any password is good enough."""
+    ask = f"psql --host postgres --username {role} --dbname {database} --command 'SELECT 1'"
     try:
         compose("exec", "-T", "postgres", "sh", text=f"PGPASSWORD='{password}' {ask}")
     except RuntimeError as error:

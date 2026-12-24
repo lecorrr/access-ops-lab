@@ -1,11 +1,12 @@
 """The runbooks beside the register: one Markdown file for each `runbook:` that it names."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from accessops.company import markdown
 from accessops.company.load import CompanyError
 from accessops.company.models import Company
 
@@ -43,4 +44,18 @@ def load_runbooks(company: Company, directory: Path) -> Mapping[str, Runbook]:
     missing = {service.runbook for service in company.services} - runbooks.keys()
     if missing:
         raise CompanyError(f"{directory}: no runbook for {', '.join(sorted(missing))}")
+    if nowhere := list(_links_to_nowhere(runbooks)):
+        raise CompanyError(f"{directory}: links that lead nowhere: {', '.join(nowhere)}")
     return runbooks
+
+
+def _links_to_nowhere(runbooks: Mapping[str, Runbook]) -> Iterator[str]:
+    sections = {slug: markdown.sections(runbook.text) for slug, runbook in runbooks.items()}
+    for slug, runbook in runbooks.items():
+        for link in markdown.links(runbook.text):
+            if link.section:
+                found = link.section in sections.get(link.file or slug, ())
+            else:
+                found = link.file in sections or link.is_elsewhere
+            if not found:
+                yield f"{link.address} in {slug}.md"
