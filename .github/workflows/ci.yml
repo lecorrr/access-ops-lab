@@ -59,6 +59,12 @@ jobs:
           make rollback
       - name: Change every secret of a running lab
         run: uv run stack/new_secrets.py --all
+      - name: The lab leaves nothing behind
+        run: |
+          make down clean-images
+          left=$(docker ps --all --quiet; docker volume ls --quiet
+                 docker network ls --quiet --filter name=access-ops-lab)
+          test -z "$left"
       - name: Logs
         if: failure()
         run: docker compose --profile tests logs --no-color --tail 300

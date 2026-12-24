@@ -126,6 +126,9 @@ services:
       - mattermost-config:/mattermost/config
       - mattermost-data:/mattermost/data
       - mattermost-logs:/mattermost/logs
+    # Plugins are off, but the image declares their folders as volumes: every `make down` would
+    # leave two nameless ones on the disk.
+    tmpfs: ["/mattermost/plugins", "/mattermost/client/plugins"]
     mem_limit: 640m
     healthcheck:
       test: ["CMD", "/mattermost/bin/mmctl", "system", "status", "--local"]

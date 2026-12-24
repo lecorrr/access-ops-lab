@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-24)
+
+- Stopping the lab no longer leaves nameless volumes on the disk. They were the plugin folders of
+  Mattermost, which the lab does not use. The pipeline checks that nothing stays behind.
+
 ## 0.1.0 (2026-12-24)
 
 First version.
