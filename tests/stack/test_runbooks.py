@@ -77,13 +77,14 @@ def test_a_command_that_does_not_exist_is_noticed(command: str) -> None:
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda path: path.name)
 def test_a_link_in_a_document_leads_somewhere(document: Path) -> None:
     text = document.read_text()
-    links = [link.address for link in markdown.links(text) if not link.is_elsewhere]
-    for address in links + PICTURE.findall(text):
+    links = markdown.links(text) + [markdown.Link(picture) for picture in PICTURE.findall(text)]
+    ours = [link.address for link in links if not link.is_elsewhere]
+    for address in ours:
         file, _, section = address.partition("#")
         target = ROOT / file if file else document
         assert target.exists(), address
         assert not section or section in markdown.sections(target.read_text()), address
-    assert links
+    assert ours
 
 
 def wrong_with(words: list[str]) -> str:

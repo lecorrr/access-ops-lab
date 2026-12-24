@@ -1,5 +1,7 @@
 # access-ops-lab
 
+[![CI](https://github.com/lecorrr/access-ops-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/lecorrr/access-ops-lab/actions/workflows/ci.yml)
+
 [Українською](README.uk.md)
 
 The access and service desk of a small product company, running against real services. It knows who has
