@@ -1,0 +1,14 @@
+{% extends "desk/base.html" %}
+{% block title %}Доступ до «{{ service.name }}»{% endblock %}
+{% block main %}
+<h1>Доступ до «{{ service.name }}»</h1>
+<p class="lead">{{ service.what_for }}</p>
+<section class="card">
+  <h2>Що дає кожна роль</h2>
+  <dl class="facts">{% for one in service.roles %}<dt>{{ one.name }}</dt><dd>{{ one.can }}{% if one.max_days %}. Щонайбільше на {{ one.max_days|count:"день,дні,днів" }}{% endif %}</dd>{% endfor %}</dl>
+</section>
+<form class="card big" method="post">{% csrf_token %}
+  {% include "desk/form.html" %}
+  <button class="main">Подати заявку</button>
+</form>
+{% endblock %}

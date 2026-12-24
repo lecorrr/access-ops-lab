@@ -1,0 +1,14 @@
+{% extends "desk/base.html" %}
+{% block title %}Інструкції{% endblock %}
+{% block main %}
+<h1>Інструкції</h1>
+<p class="lead">За ними працює будь-хто зі зміни. Перечитайте й виправте те, що вже не так.</p>
+<section class="card">
+  <div class="wide"><table>
+    <thead><tr><th>Інструкція</th><th>Про що</th><th>Перечитано</th></tr></thead>
+    <tbody>{% for one, services in rows %}
+      <tr><td><a href="{% url 'runbook' one.slug %}">{{ one.title }}</a></td><td>{{ services|join:", " }}</td>
+        <td>{{ one.reread_on|date:"d.m.Y" }}, {{ one.reread_by }}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

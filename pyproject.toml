@@ -11,10 +11,12 @@ dependencies = [
     "django>=6.1,<6.2",
     "gunicorn>=25",
     "httpx>=0.28",
+    "markdown-it-py>=4",
     "mozilla-django-oidc>=4.0",
     "prometheus-client>=0.23",
     "psycopg[binary]>=3.3",
     "pydantic>=2.12",
+    "pyjwt[crypto]>=2.10",
     "pyyaml>=6.0.3",
     # Slim images have no time zone database, and every deadline here depends on one.
     "tzdata>=2026.1",
@@ -80,6 +82,10 @@ files = ["src", "tests"]
 mypy_path = "src"
 plugins = ["mypy_django_plugin.main", "pydantic.mypy"]
 exclude = ["/migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["mozilla_django_oidc.*"]  # it has no types
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

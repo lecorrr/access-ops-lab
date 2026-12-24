@@ -21,3 +21,4 @@ how_to:
   export: IAM → Користувачі → Звіт про облікові дані.
 plan: { price: "310.00", currency: USD, per: month }
 contract: { renews_on: 2027-01-31, renews_itself: true, paid_from: рахунок від постачальника }
+no_backup_because: Налаштування серверів лежать у git. Бази продукту копіює команда продукту.

@@ -1,0 +1,78 @@
+{% extends "desk/base.html" %}
+{% block title %}{{ service.name }}{% endblock %}
+{% block main %}
+<header class="head"><h1>{{ service.name }}</h1>{% if service.roles %}<a class="button main" href="{% url 'ask' service.id %}">Попросити доступ</a>{% endif %}</header>
+<p class="lead">{{ service.what_for }}</p>
+<section class="card">
+  <dl class="facts">
+    <dt>Адреса</dt><dd><a href="{{ service.url }}" rel="noreferrer">{{ service.url }}</a></dd>
+    <dt>Відповідає</dt><dd>{% with one=people|pick:service.owner %}{{ one.full_name|default:one }}{% endwith %}</dd>
+    <dt>Заступник</dt><dd>{% with one=people|pick:service.deputy %}{{ one.full_name|default:one }}{% endwith %}</dd>
+    <dt>Де працює</dt><dd>{% if service.kind == "saas" %}хмарний сервіс{% else %}на наших серверах{% endif %}</dd>
+    <dt>Дані</dt><dd>{% if service.data == "personal" %}персональні{% elif service.data == "internal" %}внутрішні{% else %}відкриті{% endif %}</dd>
+    <dt>Важливість</dt><dd>{% if service.criticality == "high" %}висока{% elif service.criticality == "normal" %}звичайна{% else %}низька{% endif %}</dd>
+    <dt>Доступи веде</dt><dd>{% if service.by_hand %}людина за інструкцією{% else %}служба сама{% endif %}</dd>
+    <dt>Інструкція</dt><dd><a href="{% url 'runbook' runbook.slug %}">{{ runbook.title }}</a></dd>
+  </dl>
+</section>
+{% if service.roles %}
+<section class="card">
+  <h2>Ролі</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Роль</th><th>Що можна</th><th>Хто погоджує</th><th>Найдовше</th></tr></thead>
+    <tbody>{% for one in service.roles %}
+      <tr><td>{{ one.name }}</td><td>{{ one.can }}</td>
+        <td>{% for voice in one.approval %}{% if voice == "owner" %}власник сервісу{% else %}безпека{% endif %}{% if not forloop.last %} і {% endif %}{% empty %}погодження не потрібне{% endfor %}</td>
+        <td>{% if one.max_days %}{{ one.max_days|count:"день,дні,днів" }}{% else %}без строку{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% if sees_accounts %}
+{% if incidents or findings %}
+<section class="card">
+  <h2>Потребує уваги</h2>
+  <ul class="plain">
+    {% for one in incidents %}<li>{% badge one.severity one.get_severity_display %} <a href="{% url 'incident' one.pk %}">{{ one.summary }}</a></li>{% endfor %}
+    {% for one in findings %}<li>{{ one.detail }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Кому відкрито</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Людина</th><th>Роль</th><th>Чому</th><th>Відкрито</th><th>Діє до</th></tr></thead>
+    <tbody>{% for one in grants %}
+      <tr><td>{% who one.person %}</td><td>{% role service.id one.role %}</td><td>{{ one.because }}</td>
+        <td>{{ one.opened_at|day }}</td><td>{% if one.expires_at %}{{ one.expires_at|moment }}{% else %}без строку{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Нікому.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Записи в самому сервісі</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Логін</th><th>Чий</th><th>Роль</th><th>Стан</th><th>Останній вхід</th><th>Звірено</th></tr></thead>
+    <tbody>{% for one in accounts %}
+      <tr{% if not one.active %} class="quiet"{% endif %}><td><code>{{ one.login }}</code></td>
+        <td>{% if one.person %}{% who one.person %}{% elif one.login in robots %}{{ robots|pick:one.login }}{% else %}<span class="late">невідомо чий</span>{% endif %}</td>
+        <td>{% if one.role %}{% role service.id one.role %}{% else %}—{% endif %}</td>
+        <td>{% if one.active %}працює{% else %}закрито{% endif %}</td><td>{{ one.last_seen|moment }}</td><td>{{ one.checked_at|moment }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Список ще не звіряли.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% if service.plan or deadlines %}
+<section class="card">
+  <h2>Гроші й строки</h2>
+  <dl class="facts">
+    {% if service.plan %}<dt>Ціна</dt><dd>{{ service.plan.price|money:service.plan.currency }} за місце на {% if service.plan.per == "year" %}рік{% else %}місяць{% endif %}{% if service.plan.seats %}, куплено {{ service.plan.seats|count:"місце,місця,місць" }}{% endif %}</dd>{% endif %}
+    {% if seats %}<dt>Користуються</dt><dd>{{ seats.used }}, давно не заходили {{ seats.idle }}; {{ seats.monthly|money:seats.currency }} на місяць</dd>{% endif %}
+    {% for one in deadlines %}<dt>{{ one.get_kind_display|capfirst }}</dt><dd>{{ one.subject }}: {% if one.problem %}<span class="late">{{ one.problem }}</span>{% else %}{{ one.ends_at|day }}, {% left one.ends_at %}{% endif %}</dd>{% endfor %}
+  </dl>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Копії та паролі</h2>
+  <dl class="facts">
+    <dt>Копія</dt><dd>{% if service.backup %}{% if backup.taken_at %}{{ backup.taken_at|moment }}, {{ backup.size_bytes|size }}{% else %}ще немає{% endif %}{% if backup.problem %} <span class="late">{{ backup.problem }}</span>{% endif %}{% else %}не робимо: {{ service.no_backup_because }}{% endif %}</dd>
+    {% for one in credentials %}<dt>{{ one.name }}</dt><dd><code>{{ one.kept_in }}</code></dd>{% endfor %}
+  </dl>
+</section>
+{% endif %}
+{% endblock %}

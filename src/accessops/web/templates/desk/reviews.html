@@ -1,0 +1,25 @@
+{% extends "desk/base.html" %}
+{% block title %}Перегляди доступів{% endblock %}
+{% block main %}
+<h1>Перегляди доступів</h1>
+<p class="lead">Щокварталу власник сервісу дивиться, кому що відкрито, і або лишає доступ, або закриває.</p>
+<section class="card">
+  <h2>Відкриті</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Переглядає</th><th>Без рішення</th><th>Підписати до</th></tr></thead>
+    <tbody>{% for one in waiting %}
+      <tr><td><a href="{% url 'review' one.pk %}">{{ one.service|service }}, {{ one.period }}</a></td>
+        <td>{{ one.reviewer.full_name }} або {{ one.deputy.full_name }}</td><td>{{ one.undecided }} з {{ one.total }}</td>
+        <td{% if one.due_at < now %} class="late"{% endif %}>{{ one.due_at|day }}, {% left one.due_at %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="none">Усі перегляди підписано.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Підписані</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Хто підписав</th><th>Коли</th><th class="number">Рядків</th><th class="number">Закрито</th></tr></thead>
+    <tbody>{% for one in signed %}
+      <tr><td><a href="{% url 'review' one.pk %}">{{ one.service|service }}, {{ one.period }}</a></td><td>{{ one.signed_by }}</td><td>{{ one.signed_at|moment }}</td>
+        <td class="number">{{ one.total }}</td><td class="number">{{ one.closing }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Ще жодного.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "desk/base.html" %}
+{% block title %}Заявка №{{ one.pk }}{% endblock %}
+{% block main %}
+<header class="head"><h1>Заявка №{{ one.pk }}</h1>{% badge one.status one.get_status_display %}</header>
+<section class="card">
+  <dl class="facts">
+    <dt>Що</dt><dd><a href="{% url 'service' one.service %}">{{ one.service|service }}</a>: {% role one.service one.role %}</dd>
+    <dt>Для кого</dt><dd>{% who one.person %}, {{ one.person.position }}</dd>
+    {% if one.asked_by_id != one.person_id %}<dt>Хто просить</dt><dd>{% who one.asked_by %}</dd>{% endif %}
+    <dt>Для чого</dt><dd>{{ one.reason }}</dd>
+    <dt>На скільки</dt><dd>{% if one.days %}{{ one.days|count:"день,дні,днів" }}{% else %}без строку{% endif %}</dd>
+    <dt>Подано</dt><dd>{{ one.asked_at|moment }}</dd>
+    {% if one.status == "waiting" %}<dt>Відповісти до</dt><dd{% if one.answer_by < now %} class="late"{% endif %}>{{ one.answer_by|moment }}</dd>
+    <dt>Чекаємо на</dt><dd>{% for voice in outstanding %}{% if voice == "owner" %}власника сервісу{% else %}безпеку{% endif %}{% if not forloop.last %} і {% endif %}{% endfor %}</dd>{% endif %}
+    {% if held %}<dt>Уже має</dt><dd>{% for each in held %}{% role each.service each.role %}{% if each.expires_at %} до {{ each.expires_at|day }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+  </dl>
+</section>
+{% if voice %}
+<form class="card big" method="post" action="{% url 'decide' one.pk %}">{% csrf_token %}
+  <h2>Ваше рішення: {% if voice == "owner" %}як власника сервісу{% else %}як безпеки{% endif %}</h2>
+  <div class="field"><label for="note">Коментар</label><textarea id="note" name="note" rows="2" maxlength="2000"></textarea>
+    <p class="quiet">Для відмови обов'язковий: людина має знати, чому.</p></div>
+  <button class="main" name="agreed" value="yes">Погодити</button> <button class="danger" name="agreed" value="no">Відмовити</button>
+</form>
+{% endif %}
+{% if approvals %}
+<section class="card">
+  <h2>Рішення</h2>
+  <ul class="plain">{% for each in approvals %}
+    <li>{% if each.agreed %}{% badge "approved" "погоджено" %}{% else %}{% badge "refused" "відмовлено" %}{% endif %}
+      {{ each.decided_by.full_name }}, {{ each.get_voice_display }}, {{ each.decided_at|moment }}{% if each.comment %}: {{ each.comment }}{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+{% for each in grants %}<p>Доступ відкрито {{ each.opened_at|moment }}{% if each.closed_at %}, закрито {{ each.closed_at|moment }}: {{ each.closed_because }}{% elif each.expires_at %}, діє до {{ each.expires_at|moment }}{% endif %}.</p>{% endfor %}
+{% if may_withdraw %}<p>{% button "Відкликати заявку" "withdraw" one.pk tone="quiet" %}</p>{% endif %}
+{% endblock %}

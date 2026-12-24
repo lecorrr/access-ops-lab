@@ -126,8 +126,10 @@ def take(actor: Actor, incident_id: int, now: datetime) -> Incident:
 
 @transaction.atomic
 def add_note(actor: Actor, incident_id: int, text: str, now: datetime) -> Incident:
-    need_operator(actor)
+    """Operators write here, and the second line once the incident was passed to them."""
     incident = _locked(incident_id)
+    if incident.escalated_to != actor.login:
+        need_operator(actor)
     if not text.strip():
         raise DeskError("Нотатка порожня.")
     _note(incident, actor, text.strip(), now)

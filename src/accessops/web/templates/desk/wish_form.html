@@ -1,0 +1,10 @@
+{% extends "desk/base.html" %}
+{% block title %}Новий сервіс{% endblock %}
+{% block main %}
+<h1>Потрібен новий сервіс</h1>
+<p class="lead">Спершу гляньте в <a href="{% url 'services' %}">каталог</a>: можливо, схожий уже є. Рішення ухвалює безпека, після нього сервіс отримує власника й потрапляє до реєстру.</p>
+<form class="card big" method="post">{% csrf_token %}
+  {% include "desk/form.html" %}
+  <button class="main">Подати заявку</button>
+</form>
+{% endblock %}

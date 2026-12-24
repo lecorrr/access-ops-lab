@@ -16,3 +16,4 @@ how_to:
   export: Список групи «Реєстратор» у менеджері паролів.
 plan: { price: "1100.00", currency: UAH, per: year }
 contract: { renews_on: 2027-09-30, renews_itself: false, paid_from: корпоративна картка ІТ }
+no_backup_because: DNS-записи лежать у git, а домени копіювати нема чого.

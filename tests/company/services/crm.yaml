@@ -14,3 +14,4 @@ roles:
 how_to: { open: запросіть, close: вимкніть, export: вивантажте }
 plan: { price: "10.00", currency: USD, per: month, seats: 3 }
 contract: { renews_on: 2027-01-20, renews_itself: true, paid_from: картка }
+no_backup_because: копію робить постачальник

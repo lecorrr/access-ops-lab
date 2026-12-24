@@ -1,0 +1,21 @@
+{% extends "desk/base.html" %}
+{% block title %}Люди{% endblock %}
+{% block main %}
+<header class="head"><h1>Люди</h1><a class="button" href="{% url 'export' 'access' %}">Реєстр доступів, CSV</a></header>
+<form class="filter" method="get">
+  <label>Стан <select name="state">{% for value, words in states|pairs %}<option value="{{ value }}"{% if value == state %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>
+  <label>Ім'я, логін або пошта <input type="search" name="q" value="{{ words }}" maxlength="100"></label>
+  <button>Показати</button>
+</form>
+<section class="card">
+  <div class="wide"><table>
+    <thead><tr><th>Людина</th><th>Логін</th><th>Відділ</th><th>Посада</th><th>Керівник</th><th class="number">Сервісів</th><th>{% if state == "left" or state == "leaving" %}Доступ до{% else %}Працює з{% endif %}</th></tr></thead>
+    <tbody>{% for one in people %}
+      <tr><td><a href="{% url 'person' one.login %}">{{ one.full_name }}</a></td><td><code>{{ one.login }}</code></td>
+        <td>{{ one.department }}</td><td>{{ one.position }}</td><td>{{ one.manager.full_name|default:"—" }}</td>
+        <td class="number">{{ one.services }}</td>
+        <td>{% if state == "left" or state == "leaving" %}{{ one.closes_at|moment }}{% else %}{{ one.start_date|date:"d.m.Y" }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="7" class="none">Нікого не знайдено.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="quiet">{{ people|length|count:"людина,людини,людей" }}</p>
+</section>
+{% endblock %}

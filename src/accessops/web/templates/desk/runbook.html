@@ -1,0 +1,6 @@
+{% extends "desk/base.html" %}
+{% block title %}{{ runbook.title }}{% endblock %}
+{% block main %}
+<p class="quiet"><a href="{% url 'runbooks' %}">Інструкції</a></p>
+<article class="card text">{{ body }}</article>
+{% endblock %}

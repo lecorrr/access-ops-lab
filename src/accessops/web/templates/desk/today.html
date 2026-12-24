@@ -1,0 +1,113 @@
+{% extends "desk/base.html" %}
+{% block title %}Сьогодні{% endblock %}
+{% block main %}
+<header class="head"><h1>Сьогодні</h1><p class="quiet">{{ now|moment }}</p></header>
+
+{% if shift %}
+<ul class="tiles">
+  <li><a href="{% url 'incidents' %}"><b>{{ shift.incidents|length }}</b> інциденти</a></li>
+  <li><a href="{% url 'requests' %}"><b>{{ shift.requests|length }}</b> заявки</a></li>
+  <li><a href="{% url 'tasks' %}"><b>{{ shift.tasks|length }}</b> зробити вручну</a></li>
+  <li><a href="{% url 'findings' %}"><b>{{ shift.findings|length }}</b> знахідки</a></li>
+  <li><a href="{% url 'deadlines' %}"><b>{{ shift.deadlines|length }}</b> строки</a></li>
+</ul>
+{% endif %}
+
+{% if shift.incidents %}
+<section class="card">
+  <h2>Відкриті інциденти</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Рівень</th><th>Що сталося</th><th>Перший крок</th><th>Відповісти до</th><th>Хто взяв</th></tr></thead>
+    <tbody>{% for one in shift.incidents %}
+      <tr><td>{% badge one.severity one.get_severity_display %}</td>
+        <td><a href="{% url 'incident' one.pk %}">{{ one.summary }}</a></td>
+        <td>{{ one.first_step }}</td>
+        <td{% if not one.taken_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</td>
+        <td>{% if one.taken_by %}{{ one.taken_by.full_name }}{% elif actor.is_operator %}{% button "Взяти" "take-incident" one.pk %}{% else %}ніхто{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+{% if shift.troubled or overdue %}
+<section class="card">
+  <h2>Перевірки, які не відбулися</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Перевірка</th><th>Що не так</th><th></th></tr></thead>
+    <tbody>
+    {% for run in shift.troubled %}
+      <tr><td><a href="{% url 'control' run.control %}">{{ run.control|control }}</a></td><td>{{ run.summary }}</td>
+        <td>{% if actor.is_operator %}{% button "Повторити" "ask-control" run.control %}{% if run.control == "people" %}{% button "Прийняти таблицю як є" "confirm-people" tone="danger" %}{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    {% for one in overdue %}
+      <tr><td><a href="{% url 'control' one.control.id %}">{{ one.control.name }}</a></td>
+        <td class="late">Прострочено. Востаннє: {{ one.done_at|moment }}</td>
+        <td>{% if actor.is_operator %}{% button "Запустити" "ask-control" one.control.id %}{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+{% if to_decide or wishes %}
+<section class="card">
+  <h2>Чекають на ваше рішення</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Заявка</th><th>Хто просить</th><th>Для чого</th><th>Відповісти до</th></tr></thead>
+    <tbody>
+    {% for one in to_decide %}
+      <tr><td><a href="{% url 'request' one.pk %}">{{ one.service|service }}: {% role one.service one.role %}</a></td>
+        <td>{{ one.person.full_name }}</td><td>{{ one.reason }}</td>
+        <td{% if one.answer_by < now %} class="late"{% endif %}>{{ one.answer_by|moment }}</td></tr>
+    {% endfor %}
+    {% for one in wishes %}
+      <tr><td><a href="{% url 'wish' one.pk %}">Новий сервіс: {{ one.name }}</a></td>
+        <td>{{ one.asked_by.full_name }}</td><td>{{ one.what_for }}</td>
+        <td{% if one.answer_by < now %} class="late"{% endif %}>{{ one.answer_by|moment }}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+{% if reviews %}
+<section class="card">
+  <h2>Перегляди, які чекають на ваш підпис</h2>
+  <ul class="plain">{% for one in reviews %}
+    <li><a href="{% url 'review' one.pk %}">{{ one.service|service }}, {{ one.period }}</a>
+      <span class="{% if one.due_at < now %}late{% else %}quiet{% endif %}">до {{ one.due_at|day }}, {% left one.due_at %}</span></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if envelopes %}
+<section class="card">
+  <h2>Ваші перші паролі</h2>
+  <p>Пароль видно один раз. Відкрийте, коли готові одразу ввійти в сервіс і змінити його.</p>
+  <ul class="plain">{% for one in envelopes %}
+    <li>{{ one.service|service }} <span class="quiet">чекає до {{ one.expires_at|moment }}</span>
+      {% button "Показати пароль" "open-envelope" one.pk %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if hand_over %}
+<section class="card">
+  <h2>Паролі для входу, які треба передати</h2>
+  <p>{{ hand_over|length|count:"людина ще не може,людини ще не можуть,людей ще не можуть" }} увійти. <a href="{% url 'envelopes' %}">Конверти</a></p>
+</section>
+{% endif %}
+
+{% if shift.deadlines %}
+<section class="card">
+  <h2>Скоро закінчується</h2>
+  <ul class="plain">{% for one in shift.deadlines %}
+    <li>{{ one.subject }} <span class="quiet">{{ one.get_kind_display }}</span>
+      {% if one.problem %}<span class="late">{{ one.problem }}</span>{% else %}<span{% if one.ends_at < now %} class="late"{% endif %}>{{ one.ends_at|day }}, {% left one.ends_at %}</span>{% endif %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if not to_decide and not wishes and not reviews and not envelopes and not hand_over %}{% if not shift or shift.is_quiet and not overdue %}
+<p class="lead">Нічого не чекає на вас.</p>
+{% endif %}{% endif %}
+
+{% if actor.is_operator %}
+<p>{% button "Надіслати підсумок зміни в канал" "hand-over-shift" tone="quiet" %}</p>
+{% endif %}
+{% endblock %}

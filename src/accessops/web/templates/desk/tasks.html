@@ -1,0 +1,39 @@
+{% extends "desk/base.html" %}
+{% block title %}Зробити вручну{% endblock %}
+{% block main %}
+<h1>Зробити вручну</h1>
+<p class="lead">Сервіси без API. Зробіть зміну в сервісі, позначте її тут, а потім завантажте свіжий список користувачів: він доводить, що все справді зроблено.</p>
+{% for service, steps, checked_at in services %}
+<section class="card">
+  <header class="head"><h2><a href="{% url 'service' service.id %}">{{ service.name }}</a></h2>
+    <p class="quiet">{% if checked_at %}Список звірено {{ checked_at|moment }}{% else %}Список ще не завантажували{% endif %}</p></header>
+  <details{% if steps %} open{% endif %}><summary>{% if steps %}{{ steps|length|count:"завдання,завдання,завдань" }}{% else %}Завдань немає{% endif %}</summary>
+  {% if steps %}
+  <dl class="facts">{% if service.how_to.open %}<dt>Як відкрити</dt><dd>{{ service.how_to.open }}</dd>{% endif %}{% if service.how_to.close %}<dt>Як закрити</dt><dd>{{ service.how_to.close }}</dd>{% endif %}</dl>
+  <div class="wide"><table>
+    <thead><tr><th>Дія</th><th>Людина</th><th>Пошта</th><th>Роль</th><th>Причина</th><th>Зробити до</th><th></th></tr></thead>
+    <tbody>{% for one in steps %}
+      <tr><td>{{ one.get_kind_display }}</td><td>{% who one.person %}</td><td>{{ one.person.email }}</td>
+        <td>{% if one.role %}{% role service.id one.role %}{% else %}—{% endif %}</td><td>{{ one.get_cause_display }}</td>
+        <td{% if one.due_at < now %} class="late"{% endif %}>{{ one.due_at|moment }}</td>
+        <td>{% if actor.is_operator %}{% button "Зроблено" "finish-task" one.pk note="Що зроблено" %}{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% endif %}
+  {% if actor.is_operator %}
+  <form class="act upload" method="post" enctype="multipart/form-data" action="{% url 'upload-users' service.id %}">{% csrf_token %}
+    <label>Список користувачів, CSV <input type="file" name="users" accept=".csv,text/csv" required></label><button class="quiet">Звірити</button>
+    {% if service.how_to.export %}<p class="quiet">{{ service.how_to.export }}</p>{% endif %}
+  </form>
+  {% endif %}
+  </details>
+</section>
+{% endfor %}
+<section class="card">
+  <h2>Нещодавно зроблено</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Коли</th><th>Сервіс</th><th>Дія</th><th>Людина</th><th>Хто зробив</th><th>Нотатка</th></tr></thead>
+    <tbody>{% for one in done %}
+      <tr><td>{{ one.finished_at|moment }}</td><td>{{ one.service|service }}</td><td>{{ one.get_kind_display }}</td><td>{% who one.person %}</td><td>{{ one.finished_by }}</td><td>{{ one.note }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Ще нічого.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

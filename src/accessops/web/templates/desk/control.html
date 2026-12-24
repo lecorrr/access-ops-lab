@@ -1,0 +1,16 @@
+{% extends "desk/base.html" %}
+{% block title %}{{ control.name }}{% endblock %}
+{% block main %}
+<p class="quiet"><a href="{% url 'controls' %}">Перевірки</a></p>
+<h1>{{ control.name }}</h1>
+<p class="lead">{{ control.why }}. За розкладом: {{ control.when.text }}.</p>
+{% for run in runs.rows %}
+<section class="card">
+  <header class="head"><h2>{{ run.started_at|moment }}</h2>{% badge run.outcome run.get_outcome_display %}</header>
+  <p>{{ run.summary|default:"ще немає результату" }}</p>
+  <p class="quiet">{% if run.slot %}за розкладом{% else %}на прохання {{ run.started_by }}{% endif %}{% if run.attempts > 1 %}, спроба {{ run.attempts }}{% endif %}{% if run.finished_at %}, завершено {{ run.finished_at|moment }}{% endif %}</p>
+  {% if run.evidence %}<details><summary>Подробиці</summary><pre>{{ run.evidence|pretty }}</pre></details>{% endif %}
+</section>
+{% empty %}<p>Ще не запускали.</p>{% endfor %}
+{% if runs.older %}<p><a href="?before={{ runs.older|urlencode }}">Давніші</a></p>{% endif %}
+{% endblock %}

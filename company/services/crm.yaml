@@ -21,3 +21,4 @@ how_to:
   export: Налаштування → Користувачі → Експорт.
 plan: { price: "4800.00", currency: UAH, per: year, seats: 10 }
 contract: { renews_on: 2027-06-15, renews_itself: false, paid_from: рахунок від постачальника }
+no_backup_because: Копію робить постачальник, ми її не перевіряли. Це записано як ризик в інструкції.

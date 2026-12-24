@@ -1,0 +1,28 @@
+{% extends "desk/base.html" %}
+{% block title %}Витрати{% endblock %}
+{% block main %}
+<header class="head"><h1>Витрати на сервіси</h1><a class="button" href="{% url 'export' 'costs' %}">CSV</a></header>
+<ul class="tiles two">
+  <li><b>{{ monthly }}</b> на місяць</li><li><b>{{ saving }}</b> можна не платити</li>
+</ul>
+<section class="card">
+  <h2>Хто за що платить</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th class="number">Куплено місць</th><th class="number">Користуються</th><th class="number">На місяць</th><th class="number">Можна заощадити</th><th>Давно не заходили</th></tr></thead>
+    <tbody>{% for service, count, idle in rows %}
+      <tr><td><a href="{% url 'service' service.id %}">{{ service.name }}</a></td><td class="number">{{ count.bought|default_if_none:"за фактом" }}</td>
+        <td class="number{% if count.bought and count.used > count.bought %} late{% endif %}">{{ count.used }}</td><td class="number">{{ count.monthly|money:count.currency }}</td>
+        <td class="number">{{ count.saving|money:count.currency }}</td>
+        <td>{% for one in idle %}<code>{{ one.login }}</code>{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Місця ще не рахували.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="quiet">Пораховано {{ counted_at|moment }}. Ціни перераховано за обліковим курсом із реєстру.</p>
+</section>
+{% if history|length > 1 %}
+<section class="card">
+  <h2>Як змінювалося</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Коли</th><th class="number">На місяць</th><th class="number">Можна було заощадити</th></tr></thead>
+    <tbody>{% for one in history %}<tr><td>{{ one.at|day }}</td><td class="number">{{ one.monthly|money:one.currency }}</td><td class="number">{{ one.saving|money:one.currency }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

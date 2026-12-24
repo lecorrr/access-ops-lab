@@ -22,3 +22,4 @@ how_to:
   export: Адмін-консоль → Користувачі → Завантажити список (CSV).
 plan: { price: "7.20", currency: USD, per: month, seats: 38 }
 contract: { renews_on: 2027-01-12, renews_itself: true, paid_from: корпоративна картка ІТ }
+no_backup_because: Видалене сервіс тримає ще місяць. Окремої копії немає, це ризик в інструкції.

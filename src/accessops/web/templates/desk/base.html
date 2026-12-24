@@ -1,0 +1,57 @@
+{% load static %}<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Служба доступів</title>
+  <link rel="icon" href="{% static 'desk/icon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'desk/desk.css' %}">
+</head>
+<body>
+  <a class="skip" href="#main">До змісту</a>
+  <aside class="side">
+    <p class="brand"><a href="/">Служба доступів</a><span>{{ company.about.name }}</span></p>
+    {% if actor %}
+    <details class="menu" open>
+      <summary>Розділи</summary>
+      <nav aria-label="Розділи">
+        {% nav "today" "Сьогодні" %}
+        {% nav "mine" "Мій доступ" %}
+        {% nav "services" "Сервіси" %}
+        {% nav "requests" "Заявки" %}
+        {% nav "reviews" "Перегляди доступів" %}
+        {% nav "runbooks" "Інструкції" %}
+        {% if actor.may_read_registers %}
+        <h2>Доступи</h2>
+        {% nav "people" "Люди" %}
+        {% nav "findings" "Знахідки" %}
+        {% nav "tasks" "Зробити вручну" %}
+        {% if actor.is_operator %}{% nav "envelopes" "Конверти" %}{% endif %}
+        {% nav "credentials" "Паролі сервісів" %}
+        <h2>Строки й гроші</h2>
+        {% nav "deadlines" "Строки" %}
+        {% nav "costs" "Витрати" %}
+        <h2>Нагляд</h2>
+        {% nav "incidents" "Інциденти" %}
+        {% nav "backups" "Копії" %}
+        {% nav "controls" "Перевірки" %}
+        {% nav "orders" "Доручення" %}
+        {% nav "journal" "Журнал" %}
+        {% endif %}
+      </nav>
+    </details>
+    <form class="me" method="post" action="{% url 'oidc_logout' %}">{% csrf_token %}
+      <p>{{ actor.person.full_name }}
+        <span>{% if actor.is_operator %}оператор{% elif actor.is_auditor %}аудитор{% else %}{{ actor.person.position }}{% endif %}</span></p>
+      <button class="quiet">Вийти</button>
+    </form>
+    {% endif %}
+  </aside>
+  <main id="main">
+    {% for message in messages %}
+    <p class="said {{ message.tags }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% block main %}{% endblock %}
+  </main>
+</body>
+</html>

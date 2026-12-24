@@ -1,0 +1,32 @@
+{% extends "desk/base.html" %}
+{% block title %}Новий сервіс: {{ one.name }}{% endblock %}
+{% block main %}
+<header class="head"><h1>Новий сервіс: {{ one.name }}</h1>{% badge one.status one.get_status_display %}</header>
+<section class="card">
+  <dl class="facts">
+    <dt>Хто просить</dt><dd>{% who one.asked_by %}, {{ one.asked_at|moment }}</dd>
+    <dt>Для чого</dt><dd>{{ one.what_for }}</dd>
+    {% if one.instead_of %}<dt>Чому не наявні</dt><dd>{{ one.instead_of }}</dd>{% endif %}
+    <dt>Дані</dt><dd>{{ one.get_data_display }}</dd>
+    <dt>Людей</dt><dd>{{ one.people_count }}</dd>
+    <dt>Ціна на місяць</dt><dd>{{ one.monthly_price|money:one.currency }}</dd>
+    {% if one.decided_by %}<dt>Рішення</dt><dd>{{ one.decided_by.full_name }}, {{ one.decided_at|moment }}{% if one.comment %}: {{ one.comment }}{% endif %}</dd>{% endif %}
+    {% if one.service %}<dt>У реєстрі</dt><dd><a href="{% url 'service' one.service %}">{{ one.service|service }}</a></dd>{% endif %}
+  </dl>
+</section>
+{% if decides and one.status == "waiting" %}
+<form class="card big" method="post" action="{% url 'decide-wish' one.pk %}">{% csrf_token %}
+  <h2>Ваше рішення</h2>
+  <div class="field"><label for="note">Коментар</label><textarea id="note" name="note" rows="2" maxlength="2000"></textarea>
+    <p class="quiet">Для відмови обов'язковий.</p></div>
+  <button class="main" name="agreed" value="yes">Погодити</button> <button class="danger" name="agreed" value="no">Відмовити</button>
+</form>
+{% endif %}
+{% if one.status == "approved" and actor.is_operator %}
+<section class="card">
+  <h2>Далі</h2>
+  <p>Додайте сервіс до <code>company/services</code>, викладіть нову версію й закрийте заявку його назвою в реєстрі.</p>
+  {% button "Уже в реєстрі" "wish-registered" one.pk note="Назва файлу сервісу, наприклад crm" %}
+</section>
+{% endif %}
+{% endblock %}

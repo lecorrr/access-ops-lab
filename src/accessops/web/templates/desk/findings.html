@@ -1,0 +1,35 @@
+{% extends "desk/base.html" %}
+{% block title %}Знахідки{% endblock %}
+{% block main %}
+<h1>Знахідки</h1>
+<p class="lead">Те, що не збігається з реєстром. Кожну треба або виправити, або прийняти до дати з поясненням.</p>
+<section class="card">
+  <h2>Чекають на рішення</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Що знайдено</th><th>Що робити</th><th>Відколи</th><th></th></tr></thead>
+    <tbody>{% for one, advice, can_close in open %}
+      <tr><td><b>{{ one.get_kind_display }}</b><br>{{ one.detail }}{% if one.person %}<br>{% who one.person %}{% endif %}</td><td>{{ advice }}</td><td>{{ one.opened_at|day }}</td>
+        <td>{% if actor.is_operator %}
+          {% if can_close %}{% button "Закрити доступ" "close-access" one.pk tone="danger" %}{% elif one.kind == "closures_held" %}{% button "Закрити всі" "confirm-closures" one.service tone="danger" %}{% endif %}
+          {% button "Прийняти до дати" "accept-finding" one.pk note="Чому можна лишити" tone="quiet" %}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="none">Усе збігається з реєстром.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% if accepted %}
+<section class="card">
+  <h2>Прийняті до дати</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Що</th><th>Чому</th><th>Хто вирішив</th><th>До</th></tr></thead>
+    <tbody>{% for one in accepted %}
+      <tr><td>{{ one.detail }}</td><td>{{ one.comment }}</td><td>{{ one.decided_by }}</td><td>{{ one.accepted_until|day }}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Нещодавно закриті</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Що</th><th>Чим скінчилося</th><th>Коли</th></tr></thead>
+    <tbody>{% for one in closed %}
+      <tr><td>{{ one.detail }}</td><td>{{ one.comment }}{% if one.decided_by %} ({{ one.decided_by }}){% endif %}</td><td>{{ one.closed_at|moment }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="none">Ще нічого.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

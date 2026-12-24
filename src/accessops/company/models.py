@@ -190,8 +190,9 @@ class Service(Pair):
         _distinct([robot.login for robot in self.robots], "robot")
         if self.kind == "saas" and (self.plan is None or self.contract is None):
             raise ValueError("a paid service names its plan and its contract")
-        if self.kind == "self-hosted" and (self.backup is None) == (self.no_backup_because is None):
-            raise ValueError("a self-hosted service has a backup, or says why it needs none")
+        if (self.backup is None) == (self.no_backup_because is None):
+            # Of a paid service too: "the vendor surely does it" is a guess until it is written.
+            raise ValueError("a service has a backup, or says why it needs none")
         if self.by_hand and self.roles and set(self.how_to) != {"open", "close", "export"}:
             raise ValueError("work by hand needs how_to: open, close and export")
         return self

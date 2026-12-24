@@ -1,0 +1,37 @@
+{% extends "desk/base.html" %}
+{% block title %}Заявки{% endblock %}
+{% block main %}
+<header class="head"><h1>Заявки</h1><div><a class="button main" href="{% url 'services' %}">Попросити доступ</a> <a class="button" href="{% url 'new-wish' %}">Потрібен новий сервіс</a></div></header>
+<section class="card">
+  <h2>Чекають на рішення</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Заявка</th><th>Для кого</th><th>Для чого</th><th>На скільки</th><th>Відповісти до</th><th></th></tr></thead>
+    <tbody>{% for one, voice in waiting %}
+      <tr><td><a href="{% url 'request' one.pk %}">№{{ one.pk }}, {{ one.service|service }}: {% role one.service one.role %}</a></td>
+        <td>{{ one.person.full_name }}</td><td>{{ one.reason }}</td>
+        <td>{% if one.days %}{{ one.days|count:"день,дні,днів" }}{% else %}без строку{% endif %}</td>
+        <td{% if one.answer_by < now %} class="late"{% endif %}>{{ one.answer_by|moment }}</td>
+        <td>{% if voice %}<b>рішення за вами</b>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Нічого не чекає.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Вирішені</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Заявка</th><th>Для кого</th><th>Рішення</th><th>Подано</th><th>Вирішено</th></tr></thead>
+    <tbody>{% for one in decided.rows %}
+      <tr><td><a href="{% url 'request' one.pk %}">№{{ one.pk }}, {{ one.service|service }}: {% role one.service one.role %}</a></td>
+        <td>{{ one.person.full_name }}</td><td>{% badge one.status one.get_status_display %}</td>
+        <td>{{ one.asked_at|moment }}</td><td>{{ one.decided_at|moment }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Ще нічого.</td></tr>{% endfor %}</tbody></table></div>
+  {% if decided.older %}<p><a href="?before={{ decided.older|urlencode }}">Давніші</a></p>{% endif %}
+</section>
+<section class="card">
+  <h2>Нові сервіси</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Хто просить</th><th>Для чого</th><th>На місяць</th><th>Стан</th></tr></thead>
+    <tbody>{% for one in wishes %}
+      <tr><td><a href="{% url 'wish' one.pk %}">{{ one.name }}</a></td><td>{{ one.asked_by.full_name }}</td><td>{{ one.what_for }}</td>
+        <td>{{ one.monthly_price|money:one.currency }}</td><td>{% badge one.status one.get_status_display %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Нових сервісів не просили.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

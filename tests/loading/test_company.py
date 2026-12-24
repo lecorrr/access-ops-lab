@@ -43,6 +43,7 @@ def test_both_registers_load() -> None:
         ("services/code.yaml", "max_days: 14", "max_days: 0", "max_days"),
         ("services/code.yaml", "databases: [code]", "databases: [desk]", "listed twice: desk"),
         ("services/chat.yaml", "no_backup_because: ", "# ", "has a backup, or says why"),
+        ("services/crm.yaml", "no_backup_because: ", "# ", "has a backup, or says why"),
         ("services/crm.yaml", 'price: "10.00"', "price: 10.00", "in quotes"),
         ("services/crm.yaml", "how_to: { open", "how_to: { opne", "how_to"),
         ("services/crm.yaml", "contract:", "contrakt:", "contrakt"),

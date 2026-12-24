@@ -17,3 +17,4 @@ how_to:
   export: Команда → Учасники → Експортувати CSV.
 plan: { price: "15.00", currency: USD, per: month, seats: 20 }
 contract: { renews_on: 2027-03-01, renews_itself: true, paid_from: корпоративна картка продукту }
+no_backup_because: Історію версій веде сам сервіс, а даних клієнтів у макетах немає.

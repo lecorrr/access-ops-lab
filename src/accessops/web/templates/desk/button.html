@@ -1,0 +1,1 @@
+<form class="act" method="post" action="{{ address }}">{% csrf_token %}<input type="hidden" name="back" value="{{ back }}">{% if note %}<input type="text" name="note" aria-label="{{ note }}" placeholder="{{ note }}" maxlength="2000" required>{% endif %}<button{% if tone %} class="{{ tone }}"{% endif %}>{{ words }}</button></form>

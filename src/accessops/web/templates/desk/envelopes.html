@@ -1,0 +1,23 @@
+{% extends "desk/base.html" %}
+{% block title %}Конверти{% endblock %}
+{% block main %}
+<h1>Конверти</h1>
+<p class="lead">Перші паролі для входу. Людина ще не може зайти сюди сама, тож пароль їй передає оператор: особисто або голосом.</p>
+<section class="card">
+  <h2>Чекають на передачу</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Кому</th><th>Логін</th><th>Виходить</th><th>Діє до</th><th></th></tr></thead>
+    <tbody>{% for one in waiting %}
+      <tr><td>{% who one.person %}</td><td><code>{{ one.person.login }}</code></td><td>{{ one.person.start_date|date:"d.m.Y" }}</td>
+        <td>{{ one.expires_at|moment }}</td><td>{% button "Показати пароль" "hand-over-password" one.pk %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Усі паролі передано.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Нещодавно передано</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Кому</th><th>Хто відкрив</th><th>Коли</th></tr></thead>
+    <tbody>{% for one in recent %}
+      <tr><td>{% who one.person %}</td><td>{{ one.opened_by }}</td><td>{{ one.opened_at|moment }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="none">Ще нікому.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

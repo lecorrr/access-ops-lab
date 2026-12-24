@@ -1,0 +1,8 @@
+{% extends "desk/base.html" %}
+{% block title %}Вхід{% endblock %}
+{% block main %}
+<h1>Служба доступів</h1>
+<p class="lead">Тут просять доступ до сервісів компанії, погоджують заявки й бачать, що кому відкрито.</p>
+<p><a class="button main" href="{% url 'oidc_authentication_init' %}">Увійти</a></p>
+<p class="quiet">Ще немає пароля або він не підходить? Зверніться до служби доступів: перший пароль передають особисто.</p>
+{% endblock %}

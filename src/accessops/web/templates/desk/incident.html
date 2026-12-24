@@ -1,0 +1,41 @@
+{% extends "desk/base.html" %}
+{% block title %}Інцидент №{{ one.pk }}{% endblock %}
+{% block main %}
+<header class="head"><h1>Інцидент №{{ one.pk }}</h1>{% if one.closed_at %}{% badge "closed" "закрито" %}{% else %}{% badge one.severity one.get_severity_display %}{% endif %}</header>
+<p class="lead">{{ one.summary }}</p>
+<section class="card">
+  <dl class="facts">
+    <dt>Перший крок</dt><dd><b>{{ one.first_step|default:"Відкрийте інструкцію" }}</b></dd>
+    {% if runbook %}<dt>Інструкція</dt><dd><a href="{% url 'runbook' runbook.slug %}">{{ runbook.title }}</a></dd>{% endif %}
+    {% if one.service %}<dt>Сервіс</dt><dd><a href="{% url 'service' one.service %}">{{ one.service|service }}</a></dd>{% endif %}
+    <dt>Сповіщення</dt><dd><code>{{ one.alert }}</code></dd>
+    <dt>Відкрито</dt><dd>{{ one.opened_at|moment }}</dd>
+    <dt>Відповісти до</dt><dd{% if not one.taken_at and not one.closed_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</dd>
+    <dt>Узяв або взяла</dt><dd>{% if one.taken_by %}{{ one.taken_by.full_name }}, {{ one.taken_at|moment }}{% else %}ще ніхто{% endif %}</dd>
+    {% if one.escalated_to %}<dt>Передано</dt><dd>{{ one.escalated_to }}, {{ one.escalated_at|moment }}</dd>{% endif %}
+    {% if one.calmed_at %}<dt>Сповіщення зникло</dt><dd>{{ one.calmed_at|moment }}</dd>{% endif %}
+    {% if one.closed_at %}<dt>Що це було</dt><dd>{{ one.what_it_was }} ({{ one.closed_by }}, {{ one.closed_at|moment }})</dd>{% endif %}
+  </dl>
+  {% if actor.is_operator and not one.closed_at and not one.taken_by %}{% button "Взяти собі" "take-incident" one.pk tone="main" %}{% endif %}
+</section>
+<section class="card">
+  <h2>Що робили</h2>
+  <ul class="plain notes">{% for note in notes %}
+    <li><span class="quiet">{{ note.at|moment }}, {{ note.author }}</span><br>{{ note.text }}</li>
+  {% empty %}<li class="none">Ще нічого не записано.</li>{% endfor %}</ul>
+  {% if may_note and not one.closed_at %}{% button "Записати" "note-incident" one.pk note="Що перевірено або зроблено" %}{% endif %}
+</section>
+{% if earlier %}
+<section class="card">
+  <h2>Таке вже було</h2>
+  <ul class="plain">{% for each in earlier %}<li><a href="{% url 'incident' each.pk %}">№{{ each.pk }}</a>, {{ each.opened_at|day }}: {{ each.what_it_was }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if actor.is_operator and not one.closed_at %}
+<section class="card">
+  <h2>Далі</h2>
+  {% if not one.escalated_at %}{% button "Передати другій лінії" "escalate-incident" one.pk note="Що перевірено й чому передаєте" tone="quiet" %}{% endif %}
+  {% button "Закрити інцидент" "close-incident" one.pk note="Що це було" tone="main" %}
+</section>
+{% endif %}
+{% endblock %}

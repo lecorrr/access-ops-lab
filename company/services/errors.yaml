@@ -16,3 +16,4 @@ how_to:
   export: Організація → Учасники → Завантажити CSV.
 plan: { price: "29.00", currency: USD, per: month }
 contract: { renews_on: 2027-02-10, renews_itself: true, paid_from: корпоративна картка ІТ }
+no_backup_because: Записи про помилки живуть місяць і довше нікому не потрібні.

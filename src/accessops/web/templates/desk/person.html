@@ -1,0 +1,68 @@
+{% extends "desk/base.html" %}
+{% block title %}{{ person.full_name }}{% endblock %}
+{% block main %}
+<header class="head"><h1>{{ person.full_name }}</h1>{% if has_left %}{% badge "closed" "більше не працює" %}{% elif person.closes_at %}{% badge "attention" "звільняється" %}{% endif %}</header>
+<section class="card">
+  <dl class="facts">
+    <dt>Логін</dt><dd><code>{{ person.login }}</code></dd><dt>Пошта</dt><dd>{{ person.email }}</dd>
+    <dt>Посада</dt><dd>{{ person.position }}, {{ person.department }}</dd>
+    <dt>Керівник</dt><dd>{% if person.manager %}{% who person.manager %}{% else %}—{% endif %}</dd>
+    <dt>Працює з</dt><dd>{{ person.start_date|date:"d.m.Y" }}</dd>
+    {% if person.last_day %}<dt>Останній день</dt><dd>{{ person.last_day|date:"d.m.Y" }}; доступ до {{ person.closes_at|moment }}</dd>{% endif %}
+    {% if team %}<dt>Команда</dt><dd>{% for one in team %}{% who one %}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+  </dl>
+</section>
+<section class="card">
+  <h2>Що відкрито</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Роль</th><th>Чому</th><th>Відкрито</th><th>Діє до</th><th></th></tr></thead>
+    <tbody>{% for one in grants %}
+      <tr><td><a href="{% url 'service' one.service %}">{{ one.service|service }}</a></td><td>{% role one.service one.role %}</td><td>{{ one.because }}</td>
+        <td>{{ one.opened_at|day }}</td><td>{% if one.expires_at %}{{ one.expires_at|moment }}{% else %}без строку{% endif %}</td>
+        <td>{% if one.source == "request" and actor.is_operator %}{% button "Закрити" "give-back" one.pk note="Чому" tone="quiet" %}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Нічого.</td></tr>{% endfor %}
+    {% for one in coming %}
+      <tr class="quiet"><td>{{ one.service|service }}</td><td>{% role one.service one.role %}</td><td>{{ one.because }}</td><td>відкриється {{ one.opened_at|moment }}</td><td></td><td></td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Записи в сервісах</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Логін</th><th>Роль</th><th>Стан</th><th>Останній вхід</th><th></th></tr></thead>
+    <tbody>{% for one, has_api in accounts %}
+      <tr{% if not one.active %} class="quiet"{% endif %}><td>{{ one.service|service }}</td><td><code>{{ one.login }}</code></td>
+        <td>{% if one.role %}{% role one.service one.role %}{% else %}—{% endif %}</td><td>{% if one.active %}працює{% else %}закрито{% endif %}</td>
+        <td>{{ one.last_seen|moment }}</td>
+        <td>{% if one.active and has_api and actor.is_operator %}{% button "Новий перший пароль" "new-password" person.login one.service tone="quiet" %}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Записів немає.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% if steps %}
+<section class="card">
+  <h2>Що робилося із записами</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Коли</th><th>Сервіс</th><th>Дія</th><th>Причина</th><th>Стан</th><th>Хто</th></tr></thead>
+    <tbody>{% for one in steps %}
+      <tr><td>{{ one.opened_at|moment }}</td><td>{{ one.service|service }}</td><td>{{ one.get_kind_display }}</td><td>{{ one.get_cause_display }}</td>
+        <td>{% badge one.status one.get_status_display %}{% if one.note %} {{ one.note }}{% endif %}</td><td>{{ one.finished_by|default:"—" }}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% if closed %}
+<section class="card">
+  <h2>Що було відкрито раніше</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Роль</th><th>Відкрито</th><th>Закрито</th><th>Чому закрито</th></tr></thead>
+    <tbody>{% for one in closed %}
+      <tr><td>{{ one.service|service }}</td><td>{% role one.service one.role %}</td><td>{{ one.opened_at|day }}</td>
+        <td>{% if one.closed_at %}{{ one.closed_at|moment }}{% else %}{{ one.expires_at|moment }}{% endif %}</td><td>{{ one.closed_because|default:"минув строк" }}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% if actor.is_operator and not has_left %}
+<section class="card danger">
+  <h2>Закрити все зараз</h2>
+  <p>Для термінового звільнення або зламаного запису. Не чекає кадрової таблиці, і вона цього не скасує.</p>
+  {% button "Закрити весь доступ" "close-now" person.login note="Чому й хто вирішив" tone="danger" %}
+</section>
+{% endif %}
+{% endblock %}

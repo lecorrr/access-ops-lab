@@ -1,0 +1,24 @@
+{% extends "desk/base.html" %}
+{% block title %}Інциденти{% endblock %}
+{% block main %}
+<h1>Інциденти</h1>
+<section class="card">
+  <h2>Відкриті</h2>
+  <div class="wide"><table>
+    <thead><tr><th>№</th><th>Рівень</th><th>Що сталося</th><th>Сервіс</th><th>Відповісти до</th><th>Хто взяв</th></tr></thead>
+    <tbody>{% for one in open %}
+      <tr><td><a href="{% url 'incident' one.pk %}">{{ one.pk }}</a></td><td>{% badge one.severity one.get_severity_display %}</td><td><a href="{% url 'incident' one.pk %}">{{ one.summary }}</a>{% if one.calmed_at %} <span class="quiet">сповіщення зникло</span>{% endif %}</td>
+        <td>{{ one.service|service|default:"—" }}</td><td{% if not one.taken_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</td>
+        <td>{{ one.taken_by.full_name|default:"ніхто" }}{% if one.escalated_to %}<br><span class="quiet">передано {{ one.escalated_to }}</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="none">Усе працює.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Закриті</h2>
+  <div class="wide"><table>
+    <thead><tr><th>№</th><th>Що сталося</th><th>Що це було</th><th>Відкрито</th><th>Закрито</th></tr></thead>
+    <tbody>{% for one in closed.rows %}
+      <tr><td><a href="{% url 'incident' one.pk %}">{{ one.pk }}</a></td><td>{{ one.summary }}</td><td>{{ one.what_it_was }}</td><td>{{ one.opened_at|moment }}</td><td>{{ one.closed_at|moment }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Ще не було.</td></tr>{% endfor %}</tbody></table></div>
+  {% if closed.older %}<p><a href="?before={{ closed.older|urlencode }}">Давніші</a></p>{% endif %}
+</section>
+{% endblock %}

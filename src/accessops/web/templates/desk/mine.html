@@ -1,0 +1,33 @@
+{% extends "desk/base.html" %}
+{% block title %}Мій доступ{% endblock %}
+{% block main %}
+<header class="head"><h1>Мій доступ</h1><a class="button" href="{% url 'services' %}">Попросити доступ</a></header>
+{% if envelopes %}
+<section class="card">
+  <h2>Перші паролі</h2>
+  <ul class="plain">{% for one in envelopes %}
+    <li>{{ one.service|service }} <span class="quiet">чекає до {{ one.expires_at|moment }}</span>
+      {% button "Показати пароль" "open-envelope" one.pk %}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Що мені відкрито</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Сервіс</th><th>Роль</th><th>Чому</th><th>Діє до</th><th></th></tr></thead>
+    <tbody>{% for one in grants %}
+      <tr><td><a href="{% url 'service' one.service %}">{{ one.service|service }}</a></td><td>{% role one.service one.role %}</td>
+        <td>{{ one.because }}</td><td>{% if one.expires_at %}{{ one.expires_at|moment }}{% else %}без строку{% endif %}</td>
+        <td>{% if one.source == "request" %}{% button "Більше не потрібен" "give-back" one.pk note="Чому" tone="quiet" %}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="none">Поки що нічого.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card">
+  <h2>Мої заявки</h2>
+  <div class="wide"><table>
+    <thead><tr><th>Заявка</th><th>Стан</th><th>Подано</th></tr></thead>
+    <tbody>{% for one in requests %}
+      <tr><td><a href="{% url 'request' one.pk %}">№{{ one.pk }}, {{ one.service|service }}: {% role one.service one.role %}</a></td>
+        <td>{% badge one.status one.get_status_display %}</td><td>{{ one.asked_at|moment }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="none">Заявок ще не було.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}
