@@ -13,7 +13,15 @@ from accessops.usecases.requests import Ask, Wish
 from accessops.web.shown import TEXT_LIMIT
 
 
-class AskForm(forms.Form):
+class DeskForm(forms.Form):
+    """A form of the desk. The labels stand above the fields, so nothing follows them."""
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        super().__init__(*args, **kwargs)
+        self.label_suffix = ""
+
+
+class AskForm(DeskForm):
     person = forms.ChoiceField(label="Для кого")
     role = forms.ChoiceField(label="Роль", widget=forms.RadioSelect)
     days = forms.IntegerField(
@@ -44,7 +52,7 @@ class AskForm(forms.Form):
         return Ask(self._service.id, data["role"], data["days"], data["reason"])
 
 
-class WishForm(forms.Form):
+class WishForm(DeskForm):
     name = forms.CharField(label="Назва сервісу", max_length=200)
     what_for = forms.CharField(
         label="Яку роботу він робитиме", max_length=TEXT_LIMIT, widget=forms.Textarea({"rows": 3})
@@ -79,7 +87,7 @@ class WishForm(forms.Form):
         return Wish(data=said.pop("kind_of_data"), **said)
 
 
-class UserListForm(forms.Form):
+class UserListForm(DeskForm):
     users = forms.FileField(label="Файл CSV")
 
     def clean_users(self) -> str:

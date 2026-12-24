@@ -254,18 +254,28 @@ class Day:
             "denys.savenko" in self._to_do_in("CRM"),
             "у вивантаженому списку є людина, яка вже не працює: завдання закрити запис",
         )
-        self.operator.run_control("seats")
-        before = self.operator.open("/costs/").blocks["li"]
+        before = self._could_save()
         self.operator.open("/tasks/")
         self.operator.upload("/services/crm/users/", "crm.csv", fresh)
         self.story.proves(
             "denys.savenko" not in self._to_do_in("CRM"),
             "запис закрили в CRM, свіжий список це довів",
         )
+        after = self._could_save()
+        self.story.proves(
+            before != after, f"місце звільнилося: можна не платити {after} на місяць, було {before}"
+        )
+
+    def _could_save(self) -> str:
         self.operator.run_control("seats")
-        after = self.operator.open("/costs/").blocks["li"]
-        money = [one for one in (*before, *after) if "місяць" in one or "не платити" in one]
-        self.story.tell(f"Витрати до: {', '.join(money[:2])}; після: {', '.join(money[2:])}")
+        words = " можна не платити"
+        told = self.operator.open("/costs/").blocks["li"]
+        return next(one for one in told if one.endswith(words)).removesuffix(words)
+
+    def _by_hand(self, who: Colleague) -> list[str]:
+        """Services without an API in which something is left to do for this person."""
+        services = [one for one in self.lab.company.services if one.by_hand and one.roles]
+        return [one.name for one in services if who.login in self._to_do_in(one.name)]
 
     def _to_do_in(self, service: str) -> str:
         """What the page of work by hand says about one service."""
@@ -334,9 +344,9 @@ class Day:
         )  # fmt: skip
         self.story.proves(True, "відкрита сесія в чаті померла")
         self.story.proves(not who.sees("/mine/"), "служба доступів людину більше не пускає")
-        for row in [one for one in self.operator.open("/tasks/").blocks["tr"] if who.login in one]:
-            self.story.tell(f"Вручну: {row[:90]}")
+        for service in self._by_hand(who):
             self.operator.press("Зроблено", beside=who.login, note="Заблоковано в адмін-консолі")
+            self.story.tell(f"{service}: закрито руками й позначено")
         email = next(
             row["email"] for row in self.lab.staff() if row["email"].startswith(f"{who.login}@")
         )
@@ -350,6 +360,7 @@ class Day:
         self.story.until(
             "підсумок у чаті", lambda: "Підсумок зміни" in self.lab.newest_in_channel()
         )
-        for line in self.lab.newest_in_channel().splitlines():
+        _, title, rest = self.lab.newest_in_channel().partition("**Підсумок зміни")
+        for line in f"{title}{rest}".splitlines():
             self.story.tell(line)
         self.story.proves(True, "наступна зміна бачить це в каналі it-desk")

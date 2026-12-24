@@ -75,12 +75,14 @@ def waiting_for(actor: Actor, now: datetime) -> list[Envelope]:
 
 
 def to_hand_over(actor: Actor, company: Company, now: datetime) -> list[Envelope]:
-    """Sign-in passwords of people who cannot sign in yet."""
+    """Sign-in passwords of people who cannot sign in yet, whoever starts first on top."""
     need_operator(actor)
     return list(
         Envelope.objects.filter(
             service=company.about.sign_in, opened_at__isnull=True, expires_at__gt=now
-        ).select_related("person")
+        )
+        .select_related("person")
+        .order_by("person__start_date", "person__full_name", "id")
     )
 
 

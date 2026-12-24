@@ -200,6 +200,17 @@ def test_a_quiet_shift_says_so(settled: World) -> None:
     assert settled.told("#it-desk")[-1].endswith("Нічого відкритого.")
 
 
+def test_the_next_shift_sees_that_an_alert_is_gone_and_nobody_closed_it(
+    settled: World, incident: Incident
+) -> None:
+    incidents.receive(settled.company, [alert(firing=False)], settled.now)
+    incidents.hand_over(settled.actor(OPERATOR), settled.company, settled.now)
+    assert settled.told("#it-desk")[-1].splitlines()[1] == (
+        f"- Інцидент №{incident.pk}: На диску лишилося 8%. "
+        "(ніхто не взяв; сповіщення вже зникло, лишилося закрити)"
+    )
+
+
 def test_the_next_shift_reads_everything_that_is_open(settled: World, incident: Incident) -> None:
     operator = settled.actor(OPERATOR)
     incidents.take(operator, incident.pk, settled.now)

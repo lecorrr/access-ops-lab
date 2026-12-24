@@ -277,11 +277,7 @@ def handover_text(company: Company, state: Shift, now: datetime) -> str:
     late = sum(request.answer_by < now for request in state.requests)
     lines = [
         title,
-        *(
-            f"- Інцидент №{one.pk}: {one.summary} "
-            f"({one.taken_by.full_name if one.taken_by else 'ніхто не взяв'})"
-            for one in state.incidents
-        ),
+        *(_incident_line(one) for one in state.incidents),
     ]
     if state.requests:
         lines.append(f"- Заявки чекають: {len(state.requests)}, прострочено: {late}")
@@ -292,6 +288,12 @@ def handover_text(company: Company, state: Shift, now: datetime) -> str:
     lines += [f"- Строк: {one.subject} — {_deadline_line(company, one)}" for one in state.deadlines]
     lines += [f"- Не вдалася перевірка «{run.control}»: {run.summary}" for run in state.troubled]
     return "\n".join(lines)
+
+
+def _incident_line(incident: Incident) -> str:
+    who = incident.taken_by.full_name if incident.taken_by else "ніхто не взяв"
+    calm = "; сповіщення вже зникло, лишилося закрити" if incident.calmed_at else ""
+    return f"- Інцидент №{incident.pk}: {incident.summary} ({who}{calm})"
 
 
 def _deadline_line(company: Company, deadline: Deadline) -> str:

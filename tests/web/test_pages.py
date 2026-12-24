@@ -1,6 +1,7 @@
 """What the pages show to whom, and what their forms do."""
 
 import io
+import re
 
 import pytest
 from django.db import connection
@@ -213,6 +214,14 @@ def test_a_form_takes_only_what_it_offers(
     answer = visit(SELLER).post(reverse("ask", args=["code"]), right | wrong)
     assert answer.status_code == 422
     assert not AccessRequest.objects.exists()
+
+
+def test_every_label_of_a_form_looks_the_same(settled: World, visit: Visit) -> None:
+    for name, args in (("ask", ["code"]), ("new-wish", [])):
+        text = page(visit(SELLER), name, *args)
+        labels = re.findall(r"<(?:label|legend)[^>]*>([^<]+)</(?:label|legend)>", text)
+        assert len(labels) > 3
+        assert not [one for one in labels if one.rstrip().endswith(":")]
 
 
 def test_a_manager_asks_for_the_team_and_an_operator_for_anybody(

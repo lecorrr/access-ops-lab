@@ -14,6 +14,7 @@ from accessops.registers.models import (
     Finding,
     Grant,
     KnownAccount,
+    Person,
 )
 from accessops.usecases import accounts, envelopes, findings, grants, requests
 from accessops.usecases.base import RUNNER, Busy, DeskError, NotAllowed, NotFound, lock_key
@@ -461,6 +462,14 @@ def test_an_operator_hands_over_only_the_sign_in_password(settled: World) -> Non
             settled.actor(DEVELOPER), settled.company, waiting[SELLER].pk, settled.envelopes,
             settled.now,
         )  # fmt: skip
+
+
+def test_whoever_starts_first_is_first_among_the_envelopes(settled: World) -> None:
+    Person.objects.filter(login=SELLER).update(start_date=date(2023, 5, 1))
+    waiting = envelopes.to_hand_over(settled.actor(OPERATOR), settled.company, settled.now)
+    assert [one.person.full_name.split()[0] for one in waiting] == [
+        "Марія", "Дмитро", "Ірина", "Олена", "Петро", "Сергій", "Тамара"
+    ]  # fmt: skip
 
 
 def test_who_is_told_about_a_first_password(world: World) -> None:
