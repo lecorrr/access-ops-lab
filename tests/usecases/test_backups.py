@@ -95,6 +95,23 @@ def test_a_repository_that_does_not_verify_is_a_problem_for_every_copy(settled: 
     assert state(settled).problem.startswith("сховище не пройшло перевірку")
 
 
+def test_a_new_copy_is_known_at_once_and_not_only_after_the_daily_check(settled: World) -> None:
+    assert state(settled).problem == "жодної копії"
+    settled.later(minutes=5)
+    back_up(settled)
+    known = BackupState.objects.get(service="code")
+    assert (known.taken_at, known.problem) == (settled.now, "")
+
+
+def test_a_new_copy_does_not_make_an_unreadable_repository_good(settled: World) -> None:
+    settled.vault.is_damaged = True
+    state(settled)
+    back_up(settled)
+    known = BackupState.objects.get(service="code")
+    assert known.taken_at == settled.now
+    assert known.problem.startswith("сховище не пройшло перевірку")
+
+
 def test_the_drill_goes_to_the_service_that_waited_longest(settled: World) -> None:
     for service in ("code", "desk"):
         back_up(settled, service)

@@ -5,11 +5,11 @@
 
 {% if shift %}
 <ul class="tiles">
-  <li><a href="{% url 'incidents' %}"><b>{{ shift.incidents|length }}</b> інциденти</a></li>
-  <li><a href="{% url 'requests' %}"><b>{{ shift.requests|length }}</b> заявки</a></li>
+  <li><a href="{% url 'incidents' %}"><b>{{ shift.incidents|length }}</b> {{ shift.incidents|length|word:"інцидент,інциденти,інцидентів" }}</a></li>
+  <li><a href="{% url 'requests' %}"><b>{{ shift.requests|length }}</b> {{ shift.requests|length|word:"заявка,заявки,заявок" }}</a></li>
   <li><a href="{% url 'tasks' %}"><b>{{ shift.tasks|length }}</b> зробити вручну</a></li>
-  <li><a href="{% url 'findings' %}"><b>{{ shift.findings|length }}</b> знахідки</a></li>
-  <li><a href="{% url 'deadlines' %}"><b>{{ shift.deadlines|length }}</b> строки</a></li>
+  <li><a href="{% url 'findings' %}"><b>{{ shift.findings|length }}</b> {{ shift.findings|length|word:"знахідка,знахідки,знахідок" }}</a></li>
+  <li><a href="{% url 'deadlines' %}"><b>{{ shift.deadlines|length }}</b> {{ shift.deadlines|length|word:"строк,строки,строків" }}</a></li>
 </ul>
 {% endif %}
 

@@ -13,14 +13,21 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeString
 from django.utils.timezone import get_current_timezone, localtime
 
+from accessops.company import words
+from accessops.company.words import TOGETHER
 from accessops.core.deadlines import days_left
 from accessops.core.money import Money
-from accessops.core.timetable import WEEKDAYS, AtTime, Every, Timetable
 from accessops.registers.models import Person
 from accessops.web import register as sources
 
 register = template.Library()  # the name Django looks for
-TOGETHER = "\u00a0"  # a space at which a line does not break
+
+register.filter("word", words.plural)
+register.filter("count", words.count)
+register.filter("timetable", words.timetable)
+register.filter("approval", words.approval)
+register.filter("longest", words.longest)
+register.filter("price", words.price)
 
 
 @register.filter
@@ -33,28 +40,14 @@ def day(value: datetime | None) -> str:
     return localtime(value).strftime("%d.%m.%Y") if value else "—"
 
 
-@register.filter
-def count(number: int, words: str) -> str:
-    """`5|count:"день,дні,днів"` -> `5 днів`."""
-    one, few, many = words.split(",")
-    tens, units = abs(number) % 100, abs(number) % 10
-    if units == 1 and tens != 11:
-        word = one
-    elif 2 <= units <= 4 and not 12 <= tens <= 14:
-        word = few
-    else:
-        word = many
-    return f"{number}{TOGETHER}{word}"
-
-
 @register.simple_tag(takes_context=True)
 def left(context: dict[str, Any], ends_at: datetime) -> str:
     """How far away a date is, in days of the company's calendar."""
     days = days_left(ends_at, context["now"], get_current_timezone())
     if days == 0:
         return "сьогодні"
-    words = count(abs(days), "день,дні,днів")
-    return f"через{TOGETHER}{words}" if days > 0 else f"{words}{TOGETHER}тому"
+    far = words.count(abs(days), "день,дні,днів")
+    return f"через{TOGETHER}{far}" if days > 0 else f"{far}{TOGETHER}тому"
 
 
 @register.filter
@@ -97,31 +90,6 @@ def control(control_id: str) -> str:
 def credential(credential_id: str) -> str:
     known = {one.id: one.name for one in sources.company().credentials}
     return known.get(credential_id, credential_id)
-
-
-DAYS = {
-    "daily": "щодня",
-    "workdays": "робочими днями",
-    "quarter": "першого робочого дня кварталу",
-} | dict(
-    zip(
-        WEEKDAYS,
-        ("щопонеділка", "щовівторка", "щосереди", "щочетверга", "щоп'ятниці", "щосуботи",
-         "щонеділі"),
-        strict=True,
-    )
-)  # fmt: skip
-
-
-@register.filter
-def timetable(when: Timetable) -> str:
-    """`workdays 09:05` -> `робочими днями, 09:05`. The page of a test shows every form."""
-    if isinstance(when, Every):
-        return f"кожні {int(when.interval.total_seconds()) // 60}{TOGETHER}хв"
-    assert isinstance(when, AtTime)  # noqa: S101 - there are two kinds
-    rule = when.text.rpartition(" ")[0]
-    words = DAYS.get(rule) or f"{rule.removeprefix('day ')}-го числа"
-    return f"{words}, {when.at:%H:%M}"
 
 
 TONES = {

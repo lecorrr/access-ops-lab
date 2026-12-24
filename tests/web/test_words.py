@@ -2,11 +2,12 @@
 
 import pytest
 
+from accessops.company.words import count, timetable
 from accessops.core.timetable import parse
 from accessops.registers.models import Deadline, Finding, Person
 from accessops.usecases import upkeep
 from accessops.web.shown import names
-from accessops.web.templatetags.desk import brief, count, size, timetable
+from accessops.web.templatetags.desk import brief, size
 from tests.web.conftest import Visit
 from tests.web.test_pages import page
 from tests.world import OPERATOR, World, hr_row

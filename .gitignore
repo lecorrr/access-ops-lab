@@ -15,4 +15,6 @@ dist/
 staticfiles/
 stack/outside/
 stack/hr/people.csv
+stack/hr/people.csv.new
+stack/day.json
 stack/saas/

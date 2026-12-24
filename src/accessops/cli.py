@@ -6,6 +6,7 @@ Whatever needs the tables is imported inside a command: Django has to be set up 
 import argparse
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -48,6 +49,12 @@ def _parser() -> argparse.ArgumentParser:
     add("prepare-backups", "create the backup repository unless it is there")
     ask = add("ask", "ask the runner to do a regular duty now")
     ask.add_argument("control")
+    copy = add("back-up", "make a copy of a service now, and wait until it is there")
+    copy.add_argument("service")
+    copy.add_argument("--wait", type=int, default=600, metavar="SECONDS")
+    page = add("docs", "write the register as a page that people can read")
+    page.add_argument("file", type=Path)
+    page.add_argument("--check", action="store_true", help="only say whether it is up to date")
     users = add("import-users", "take the user list exported from a service without an API")
     users.add_argument("service")
     users.add_argument("file", type=Path, help="a CSV file, or - for the standard input")
@@ -101,6 +108,38 @@ def _ask(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Ru
     print(f"asked the runner for {chosen.control}")
 
 
+def _back_up(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]) -> None:
+    """A deploy asks for it: the copy has to exist before the tables change."""
+    from accessops.registers.models import Order, OrderKind
+    from accessops.usecases import orders
+    from accessops.usecases.base import CONSOLE
+
+    order = orders.place(CONSOLE, OrderKind.BACK_UP, datetime.now(UTC), chosen.service)
+    until = time.monotonic() + chosen.wait
+    while order.status in {Order.Status.WAITING, Order.Status.RUNNING}:
+        if time.monotonic() > until:
+            raise DeskError(f"no copy of {chosen.service} after {chosen.wait} s: is the runner up?")
+        time.sleep(0.5)
+        order.refresh_from_db()
+    if order.status == Order.Status.FAILED:
+        raise DeskError(f"no copy of {chosen.service}: {order.result}")
+    print(f"{chosen.service}: {order.result}")
+
+
+def _docs(chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]) -> int:
+    from accessops.company.page import register_page
+
+    fresh = register_page(company)
+    if not chosen.check:
+        chosen.file.write_text(fresh, encoding="utf-8")
+        print(f"wrote {chosen.file}")
+        return 0
+    if chosen.file.exists() and chosen.file.read_text(encoding="utf-8") == fresh:
+        return 0
+    print(f"accessops: {chosen.file} does not match company/: make docs", file=sys.stderr)
+    return 1
+
+
 def _import_users(
     chosen: argparse.Namespace, company: Company, runbooks: Mapping[str, Runbook]
 ) -> None:
@@ -152,6 +191,8 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Company, Mapping[str, Runbook]
     "run": _run,
     "prepare-backups": _prepare_backups,
     "ask": _ask,
+    "back-up": _back_up,
+    "docs": _docs,
     "import-users": _import_users,
     "new-password": _new_password,
     "hand-over": _hand_over,

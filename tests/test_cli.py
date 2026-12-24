@@ -11,7 +11,7 @@ import pytest
 from accessops import __version__, runner, wiring
 from accessops.cli import main
 from accessops.company import Company, Runbook
-from accessops.registers.models import Grant, KnownAccount, Order, Person
+from accessops.registers.models import BackupState, Grant, KnownAccount, Order, Person
 from tests.world import DEVELOPER, OPERATOR, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +57,42 @@ def test_ask_queues_a_duty_for_the_runner(
     assert settled.last_run("backup").outcome == "asked"
     assert main(["ask", "nonsense"]) == 1
     assert "немає в реєстрі" in capsys.readouterr().err
+
+
+def test_back_up_waits_until_the_copy_is_there(
+    settled: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def as_the_runner_would(seconds: float) -> None:
+        settled.now = datetime.now(UTC)
+        settled.run_orders()
+
+    monkeypatch.setattr("time.sleep", as_the_runner_would)
+    assert main(["back-up", "code"]) == 0
+    assert capsys.readouterr().out.startswith("code: ")
+    assert BackupState.objects.filter(service="code", problem="").exists()
+    assert main(["back-up", "crm"]) == 1
+    assert "no copy of crm" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("settled")
+def test_back_up_does_not_wait_for_ever(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    assert main(["back-up", "code", "--wait", "0"]) == 1
+    assert "is the runner up?" in capsys.readouterr().err
+
+
+def test_docs_writes_the_register_and_notices_when_it_is_stale(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = tmp_path / "register.md"
+    assert main(["docs", str(page)]) == 0
+    assert "| [CRM](runbooks/general.md) |" in page.read_text()
+    assert main(["docs", str(page), "--check"]) == 0
+    page.write_text(page.read_text().replace("CRM", "ЦРМ"))
+    assert main(["docs", str(page), "--check"]) == 1
+    assert "make docs" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("from_input", [True, False])

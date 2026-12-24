@@ -26,6 +26,7 @@ from accessops.usecases.base import (
 )
 
 MANIFEST = "manifest.json"
+UNREADABLE = "сховище не пройшло перевірку"
 
 
 def back_up(
@@ -54,7 +55,19 @@ def back_up(
         actor, "backup.taken", service.id, now,
         snapshot=snapshot.snapshot_id, size_bytes=snapshot.size_bytes,
     )  # fmt: skip
+    _look_again(company, service, outside.vault, now)
     return snapshot
+
+
+def _look_again(company: Company, service: Service, vault: Vault, now: datetime) -> None:
+    """The pages and the monitoring learn of a new copy now and not from tomorrow's check.
+
+    Whether the whole repository can be read takes long to find out. A bad verdict about that
+    stays until the daily check gives a better one.
+    """
+    known = BackupState.objects.filter(service=service.id).first()
+    unreadable = known.problem if known and known.problem.startswith(UNREADABLE) else ""
+    _check_one(company, service, vault, unreadable, now)
 
 
 def _made(folder: Path) -> Path:
@@ -69,7 +82,7 @@ def check_backups(actor: Actor, company: Company, vault: Vault, now: datetime) -
     try:
         vault.check()
     except OutsideError as error:
-        unreadable = f"сховище не пройшло перевірку: {error}"
+        unreadable = f"{UNREADABLE}: {error}"
     states = []
     for service in company.services:
         if service.backup is None:
@@ -84,7 +97,7 @@ def _check_one(
 ) -> BackupState:
     assert service.backup is not None  # noqa: S101 - the caller filters
     latest = None
-    problem = unreadable
+    problem = ""
     try:
         snapshots = vault.snapshots(service.id)
     except OutsideError as error:
@@ -104,7 +117,7 @@ def _check_one(
             "snapshot": latest.snapshot_id if latest else "",
             "taken_at": latest.taken_at if latest else None,
             "size_bytes": latest.size_bytes if latest else 0,
-            "problem": problem,
+            "problem": unreadable or problem,
             "checked_at": now,
         },
     )

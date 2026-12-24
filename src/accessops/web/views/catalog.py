@@ -6,6 +6,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET
 from markdown_it import MarkdownIt
 
+from accessops.company import words
 from accessops.registers.models import (
     BackupState,
     Deadline,
@@ -41,6 +42,9 @@ def service(request: DeskRequest, service_id: str) -> HttpResponse:
     one = service_of(company, service_id)
     shown = {
         "service": one,
+        "runs_on": words.KINDS[one.kind],
+        "data": words.DATA[one.data],
+        "importance": words.CRITICALITY[one.criticality],
         "runbook": register.runbooks()[one.runbook],
         "sees_accounts": may_see_accounts(request.actor, one),
     }

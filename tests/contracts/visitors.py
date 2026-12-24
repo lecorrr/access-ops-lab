@@ -1,13 +1,9 @@
 """What a person with a login and a password can do in a service, seen from the person's side."""
 
-import hashlib
-import hmac
 import html
 import os
 import re
 import secrets
-import struct
-import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +18,7 @@ from accessops.connectors.keycloak import Keycloak
 from accessops.connectors.mattermost import Mattermost
 from accessops.fakes import FakeService
 from accessops.ports import SecretStore, ServiceConnector
+from tests.browser import Browser, one_time_code
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,29 +103,9 @@ def good(answer: httpx.Response) -> httpx.Response:
     return answer
 
 
-class Browser:
-    """Keeps every cookie. Real browsers send the ones marked Secure to localhost as well."""
-
-    def __init__(self, http: httpx.Client) -> None:
-        self._http = http
-        self._cookies: dict[str, str] = {}
-
-    def get(self, path: str, **options: Any) -> httpx.Response:
-        return self._send("GET", path, **options)
-
-    def post(self, path: str, **options: Any) -> httpx.Response:
-        return self._send("POST", path, **options)
-
-    def _send(self, method: str, path: str, **options: Any) -> httpx.Response:
-        # Pages name the address that people use; inside the lab the service has another one.
-        inside = re.sub(r"^https?://[^/]+", "", path) if "://" in path else path
-        cookie = "; ".join(f"{name}={value}" for name, value in self._cookies.items())
-        answer = self._http.request(method, inside, headers={"Cookie": cookie}, **options)
-        self._http.cookies.clear()
-        for line in answer.headers.get_list("set-cookie"):
-            name, _, value = line.split(";")[0].partition("=")
-            self._cookies[name] = value
-        return answer
+def inside(address: str) -> str:
+    """Pages name the address that people use; inside the lab the service has another one."""
+    return re.sub(r"^https?://[^/]+", "", address)
 
 
 class GiteaPlace(Place):
@@ -147,7 +124,7 @@ class GiteaPlace(Place):
         return self.client(self.url, auth=(secret["login"], secret["current"]))
 
     def visit(self, login: str, password: str) -> Visit | None:
-        browser = Browser(self.client(self.url))
+        browser = Browser(self.client(self.url), inside)
         browser.get("/user/login")
         form = {"user_name": login, "password": password}
         browser.post("/user/login", data=form)
@@ -190,7 +167,7 @@ class GrafanaPlace(Place):
         self._store = store
 
     def visit(self, login: str, password: str) -> Visit | None:
-        browser = Browser(self.client(self.url))
+        browser = Browser(self.client(self.url), inside)
         answer = browser.post("/login", json={"user": login, "password": password})
         if answer.status_code != 200:
             return None
@@ -257,7 +234,7 @@ class KeycloakPlace(Place):
 
     def visit(self, login: str, password: str) -> Visit | None:
         """The whole way through the sign-in pages, to the code that the desk would get."""
-        browser = Browser(self.client(self.url))
+        browser = Browser(self.client(self.url), inside)
         self.asked_for = []
         page = self._knock(browser)
         answer = browser.post(_action(page), data={"username": login, "password": password})
@@ -303,15 +280,6 @@ def _action(page: httpx.Response) -> str:
     found = re.search(r'<form[^>]* action="([^"]+)"', good(page).text)
     assert found, "a page without a form"
     return html.unescape(found[1])
-
-
-def one_time_code(secret: bytes, at: float | None = None) -> str:
-    """RFC 6238 with the usual settings: SHA-1, six digits, thirty seconds."""
-    moment = time.time() if at is None else at
-    digest = hmac.new(secret, struct.pack(">Q", int(moment // 30)), hashlib.sha1).digest()
-    start = digest[-1] & 15
-    number = struct.unpack(">I", digest[start : start + 4])[0] & 0x7FFFFFFF
-    return f"{number % 1_000_000:06d}"
 
 
 REAL: dict[str, Callable[[SecretStore], Place]] = {
