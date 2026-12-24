@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from accessops.core.access import Account
+from accessops.ports import Unavailable
 from accessops.registers.models import (
     AccessStep,
     Envelope,
@@ -366,6 +367,63 @@ def test_an_envelope_opens_once_and_only_for_its_owner(settled: World) -> None:
         envelopes.open_envelope(
             developer, settled.company, envelope.pk, settled.envelopes, settled.now
         )
+
+
+def test_an_envelope_closes_again_when_the_store_does_not_answer(
+    settled: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    envelope = Envelope.objects.get(person__login=DEVELOPER, service="code")
+    developer = settled.actor(DEVELOPER)
+
+    def down(path: str) -> str:
+        raise Unavailable("openbao: no answer")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(settled.envelopes, "take", down)
+        with pytest.raises(Unavailable):
+            envelopes.open_envelope(
+                developer, settled.company, envelope.pk, settled.envelopes, settled.now
+            )
+    assert envelope in envelopes.waiting_for(developer, settled.now)
+    assert settled.journal("envelope.not_shown") == [DEVELOPER]
+    password = envelopes.open_envelope(
+        developer, settled.company, envelope.pk, settled.envelopes, settled.now
+    )
+    assert password == settled.code.passwords[settled.code.account(DEVELOPER).external_id]
+
+
+def test_a_password_sealed_meanwhile_is_the_one_that_waits(
+    settled: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner may set a new password exactly while the old envelope is being opened."""
+    old = Envelope.objects.get(person__login=DEVELOPER, service="code")
+    developer = settled.actor(DEVELOPER)
+    code = next(one for one in settled.company.services if one.id == "code")
+
+    def slow_and_down(path: str) -> str:
+        envelopes.seal(settled.company, code, settled.envelopes, old.person, "newer", settled.now)
+        raise Unavailable("openbao: no answer")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(settled.envelopes, "take", slow_and_down)
+        with pytest.raises(Unavailable):
+            envelopes.open_envelope(
+                developer, settled.company, old.pk, settled.envelopes, settled.now
+            )
+    waiting = [
+        one for one in envelopes.waiting_for(developer, settled.now) if one.service == "code"
+    ]
+    assert [one.pk != old.pk for one in waiting] == [True]
+
+
+def test_a_password_that_the_store_has_lost_is_said_to_be_lost(settled: World) -> None:
+    envelope = Envelope.objects.get(person__login=DEVELOPER, service="code")
+    settled.envelopes.discard(f"{DEVELOPER}/code")
+    with pytest.raises(DeskError, match="Цього пароля вже немає"):
+        envelopes.open_envelope(
+            settled.actor(DEVELOPER), settled.company, envelope.pk, settled.envelopes, settled.now
+        )
+    assert envelope not in envelopes.waiting_for(settled.actor(DEVELOPER), settled.now)
 
 
 def test_an_expired_envelope_does_not_open(settled: World) -> None:

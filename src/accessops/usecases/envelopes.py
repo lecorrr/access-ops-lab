@@ -3,10 +3,10 @@
 import secrets
 from datetime import datetime, timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from accessops.company import Company, Service
-from accessops.ports import EnvelopeStore
+from accessops.ports import EnvelopeStore, NotThere, OutsideError
 from accessops.registers.models import Envelope, Person
 from accessops.usecases.base import (
     DESK_CHANNEL,
@@ -90,7 +90,7 @@ def open_envelope(
     """Return a first password to its owner. The second attempt gets nothing."""
     person = need_person(actor)
     envelope = _mark_opened(actor, envelope_id, now, "envelope.opened", person=person)
-    return store.take(envelope_path(service_of(company, envelope.service), person))
+    return _fetch(actor, company, envelope, store, now)
 
 
 def hand_over(
@@ -106,18 +106,42 @@ def hand_over(
     if not Envelope.objects.filter(pk=envelope_id, service=sign_in).exists():
         raise NotAllowed("Цей пароль людина бачить сама, коли увійде до служби доступів.")
     envelope = _mark_opened(actor, envelope_id, now, "envelope.handed_over")
-    return store.take(envelope_path(service_of(company, sign_in), envelope.person))
+    return _fetch(actor, company, envelope, store, now)
+
+
+def _fetch(
+    actor: Actor, company: Company, envelope: Envelope, store: EnvelopeStore, now: datetime
+) -> str:
+    """Take the password out of an envelope that has just been marked as opened.
+
+    If the store did not answer, nobody has seen the password, so the mark is taken back and
+    the next attempt can succeed.
+    """
+    try:
+        return store.take(envelope_path(service_of(company, envelope.service), envelope.person))
+    except OutsideError as error:
+        whose = envelope.person.login
+        record(actor, "envelope.not_shown", whose, now, service=envelope.service)
+        if isinstance(error, NotThere):
+            why = "Цього пароля вже немає. Попросіть службу доступів видати новий."
+            raise DeskError(why) from error
+        _take_the_mark_back(envelope)
+        raise
+
+
+def _take_the_mark_back(envelope: Envelope) -> None:
+    try:
+        with transaction.atomic():
+            Envelope.objects.filter(pk=envelope.pk).update(opened_at=None, opened_by="")
+    except IntegrityError:
+        pass  # a newer password has been sealed meanwhile, and that one counts
 
 
 @transaction.atomic
 def _mark_opened(
     actor: Actor, envelope_id: int, now: datetime, action: str, person: Person | None = None
 ) -> Envelope:
-    """Mark the envelope before the password is fetched.
-
-    If the fetch then fails, the password is lost and has to be set anew, which is better than
-    showing it twice.
-    """
+    """Mark the envelope before the password is fetched: of two attempts only one gets it."""
     waiting = Envelope.objects.select_for_update(of=("self",)).filter(opened_at__isnull=True)
     if person is not None:
         waiting = waiting.filter(person=person)

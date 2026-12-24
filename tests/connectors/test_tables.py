@@ -30,18 +30,18 @@ def test_a_table_of_people_is_read_with_or_without_the_mark_that_excel_adds() ->
 @pytest.mark.parametrize(
     ("text", "problem"),
     [
-        ("", "people.csv: the columns must be employee_id"),
-        (PEOPLE.replace("email", "mail"), "people.csv: the columns must be"),
-        (PEOPLE + GOOD.replace("E1", ""), "people.csv, line 2: employee_id is empty"),
-        (PEOPLE + GOOD.replace("Розробник", " "), "people.csv, line 2: position is empty"),
-        (PEOPLE + GOOD + GOOD, "people.csv, line 3: this employee_id is already in the table"),
-        (PEOPLE + GOOD.replace("2024-01-10", "10.01.2024"), "line 2: start_date is not a date"),
-        (PEOPLE + GOOD.replace(",\n", ",2024-02-30\n"), "line 2: last_day is not a date"),
-        (PEOPLE + GOOD.replace(",\n", ",2024-01-09\n"), "line 2: last_day is before start_date"),
-        (PEOPLE + GOOD.replace(",\n", ",,extra\n"), "line 2: another number of columns"),
-        (PEOPLE + "E1,short\n", "line 2: another number of columns"),
-        (PEOPLE + 'E1,"Олена"oops,,,,,,\n', "people.csv, line 2: "),
-        ("x" * 5_000_001, "people.csv: too large"),
+        ("", "people.csv: потрібні такі колонки: employee_id"),
+        (PEOPLE.replace("email", "mail"), "people.csv: потрібні такі колонки"),
+        (PEOPLE + GOOD.replace("E1", ""), "people.csv, рядок 2: немає employee_id"),
+        (PEOPLE + GOOD.replace("Розробник", " "), "people.csv, рядок 2: немає position"),
+        (PEOPLE + GOOD + GOOD, "people.csv, рядок 3: такий employee_id вже є"),
+        (PEOPLE + GOOD.replace("2024-01-10", "10.01.2024"), "рядок 2: start_date не дата"),
+        (PEOPLE + GOOD.replace(",\n", ",2024-02-30\n"), "рядок 2: last_day не дата"),
+        (PEOPLE + GOOD.replace(",\n", ",2024-01-09\n"), "рядок 2: last_day раніше за start_date"),
+        (PEOPLE + GOOD.replace(",\n", ",,extra\n"), "рядок 2: інша кількість колонок"),
+        (PEOPLE + "E1,short\n", "рядок 2: інша кількість колонок"),
+        (PEOPLE + 'E1,"Олена"oops,,,,,,\n', "people.csv, рядок 2: "),
+        ("x" * 5_000_001, "people.csv: завеликий файл"),
     ],
 )
 def test_a_broken_table_names_the_line_and_not_the_person(text: str, problem: str) -> None:
@@ -73,10 +73,10 @@ def test_a_user_list_becomes_accounts_whose_id_is_the_login() -> None:
 @pytest.mark.parametrize(
     ("row", "problem"),
     [
-        (",a@b.example,manager,true,", "crm.csv, line 2: login is empty"),
-        ("olena,a@b.example,manager,yes,", "crm.csv, line 2: active must be true or false"),
-        ("olena,a@b.example,manager,true,yesterday", "line 2: last_seen is not a date"),
-        ("olena,,,true,\nolena,,,true,", "line 3: this login is already in the list"),
+        (",a@b.example,manager,true,", "crm.csv, рядок 2: немає login"),
+        ("olena,a@b.example,manager,yes,", "crm.csv, рядок 2: active має бути true або false"),
+        ("olena,a@b.example,manager,true,yesterday", "рядок 2: last_seen не дата"),
+        ("olena,,,true,\nolena,,,true,", "рядок 3: такий login вже є"),
     ],
 )
 def test_a_broken_user_list_is_refused(row: str, problem: str) -> None:

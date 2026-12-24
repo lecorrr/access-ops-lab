@@ -1,4 +1,7 @@
-"""CSV files that people export: the HR table, and the user lists of services without an API."""
+"""CSV files that people export: the HR table, and the user lists of services without an API.
+
+What is wrong with a file is said in Ukrainian: whoever exported it reads that on a page.
+"""
 
 import csv
 from collections.abc import Iterator, Sequence
@@ -23,25 +26,25 @@ class BadTable(OutsideError):
 
 def _rows(name: str, text: str, columns: Sequence[str]) -> Iterator[tuple[int, dict[str, str]]]:
     if len(text) > LONGEST:
-        raise BadTable(f"{name}: too large")
+        raise BadTable(f"{name}: завеликий файл")
     reader = csv.DictReader(text.removeprefix("\ufeff").splitlines(), strict=True)
     if sorted(reader.fieldnames or ()) != sorted(columns):
-        raise BadTable(f"{name}: the columns must be {', '.join(columns)}")
+        raise BadTable(f"{name}: потрібні такі колонки: {', '.join(columns)}")
     try:
         for row in reader:
             if None in row or None in row.values():
-                raise BadTable(f"{name}, line {reader.line_num}: another number of columns")
+                raise BadTable(f"{name}, рядок {reader.line_num}: інша кількість колонок")
             yield reader.line_num, {key: value.strip() for key, value in row.items()}
     except csv.Error as error:
         # The reader has counted only the lines that it understood.
-        raise BadTable(f"{name}, line {reader.line_num + 1}: {error}") from error
+        raise BadTable(f"{name}, рядок {reader.line_num + 1}: {error}") from error
 
 
 def _day(name: str, line: int, column: str, value: str) -> date:
     try:
         return date.fromisoformat(value)
     except ValueError as error:
-        raise BadTable(f"{name}, line {line}: {column} is not a date like 2026-12-31") from error
+        raise BadTable(f"{name}, рядок {line}: {column} не дата, як-от 2026-12-31") from error
 
 
 def parse_people(name: str, text: str) -> list[HrRow]:
@@ -49,13 +52,13 @@ def parse_people(name: str, text: str) -> list[HrRow]:
     for line, row in _rows(name, text, HR_COLUMNS):
         for column in ("employee_id", "full_name", "department", "position", "start_date"):
             if not row[column]:
-                raise BadTable(f"{name}, line {line}: {column} is empty")
+                raise BadTable(f"{name}, рядок {line}: немає {column}")
         if row["employee_id"] in people:
-            raise BadTable(f"{name}, line {line}: this employee_id is already in the table")
+            raise BadTable(f"{name}, рядок {line}: такий employee_id вже є")
         start = _day(name, line, "start_date", row["start_date"])
         last = _day(name, line, "last_day", row["last_day"]) if row["last_day"] else None
         if last is not None and last < start:
-            raise BadTable(f"{name}, line {line}: last_day is before start_date")
+            raise BadTable(f"{name}, рядок {line}: last_day раніше за start_date")
         people[row["employee_id"]] = HrRow(
             employee_id=row["employee_id"],
             full_name=row["full_name"],
@@ -89,11 +92,11 @@ def parse_users(name: str, text: str) -> list[Account]:
     for line, row in _rows(name, text, USER_COLUMNS):
         login = row["login"]
         if not login:
-            raise BadTable(f"{name}, line {line}: login is empty")
+            raise BadTable(f"{name}, рядок {line}: немає login")
         if login in accounts:
-            raise BadTable(f"{name}, line {line}: this login is already in the list")
+            raise BadTable(f"{name}, рядок {line}: такий login вже є")
         if row["active"].lower() not in YES_NO:
-            raise BadTable(f"{name}, line {line}: active must be true or false")
+            raise BadTable(f"{name}, рядок {line}: active має бути true або false")
         seen = _day(name, line, "last_seen", row["last_seen"]) if row["last_seen"] else None
         accounts[login] = Account(
             external_id=login,

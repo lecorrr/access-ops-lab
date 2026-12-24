@@ -5,7 +5,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
-from accessops.connectors.tables import parse_users
+from accessops.connectors.tables import USER_COLUMNS, parse_users
 from accessops.ports import OutsideError
 from accessops.registers.models import AccessStep, Finding, KnownAccount, OrderKind
 from accessops.usecases import by_hand, findings, orders
@@ -125,6 +125,7 @@ def tasks(request: DeskRequest) -> HttpResponse:
         if service.by_hand and service.roles
     ]
     shown = {
+        "columns": USER_COLUMNS,
         "services": services,
         "done": AccessStep.objects.filter(by_hand=True, status=AccessStep.Status.DONE)
         .select_related("person")

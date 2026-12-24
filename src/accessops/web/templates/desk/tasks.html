@@ -22,7 +22,7 @@
   {% if actor.is_operator %}
   <form class="act upload" method="post" enctype="multipart/form-data" action="{% url 'upload-users' service.id %}">{% csrf_token %}
     <label>Список користувачів, CSV <input type="file" name="users" accept=".csv,text/csv" required></label><button class="quiet">Звірити</button>
-    {% if service.how_to.export %}<p class="quiet">{{ service.how_to.export }}</p>{% endif %}
+    <p class="quiet">{{ service.how_to.export }} Колонки: {{ columns|join:", " }}. У role одне з: {{ service.ranked|join:", " }}.</p>
   </form>
   {% endif %}
   </details>

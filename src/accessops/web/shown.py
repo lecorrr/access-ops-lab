@@ -76,9 +76,11 @@ def newest_first[Row: Model](
         at, _, number = before.rpartition(".")
         try:
             limit, key = datetime.fromisoformat(at), int(number)
-            rows = rows.filter(Q(**{f"{moment}__lt": limit}) | Q(**{moment: limit, "pk__lt": key}))
-        except (ValueError, TypeError) as error:
+            if limit.tzinfo is None:
+                raise ValueError("a moment without its time zone")
+        except ValueError as error:
             raise NotFound("Такої сторінки списку немає.") from error
+        rows = rows.filter(Q(**{f"{moment}__lt": limit}) | Q(**{moment: limit, "pk__lt": key}))
     found = list(rows.order_by(f"-{moment}", "-pk")[: size + 1])
     shown = found[:size]
     older = f"{getattr(shown[-1], moment).isoformat()}.{shown[-1].pk}" if len(found) > size else ""
