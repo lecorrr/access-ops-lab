@@ -2,7 +2,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from accessops.core.access import Account
-from accessops.ports import AlreadyThere, NewAccount, NotThere, Refused, Unavailable
+from accessops.ports import AlreadyThere, Full, NewAccount, NotThere, Refused, Unavailable
 
 
 class FakeService:
@@ -16,6 +16,8 @@ class FakeService:
         self.is_down = False
         self.refuses_new = False  # a clash that the list of accounts does not show
         self.refuses_to_enable = False
+        self.places: int | None = None  # for active accounts; None: as many as you like
+        self.answers_left: int | None = None  # and then it goes silent in the middle of the work
 
     def accounts(self) -> list[Account]:
         self._answer()
@@ -28,6 +30,7 @@ class FakeService:
             for account in self._accounts.values()
         ):
             raise AlreadyThere(f"an account like {who.login} exists")
+        self._need_a_place()
         external_id = f"id-{len(self._accounts) + 1}"
         self._accounts[external_id] = Account(external_id, who.login, who.email, role, active=True)
         self.passwords[external_id] = first_password
@@ -36,6 +39,7 @@ class FakeService:
     def enable(self, external_id: str) -> None:
         if self.refuses_to_enable:
             raise Refused("the service does not let the desk enable accounts")
+        self._need_a_place()
         self._change(external_id, active=True)
 
     def set_role(self, external_id: str, role: str) -> None:
@@ -68,6 +72,13 @@ class FakeService:
             raise NotThere(f"no account {external_id}")
         self._accounts[external_id] = replace(self._accounts[external_id], **changes)  # type: ignore[arg-type]  # callers name real fields
 
+    def _need_a_place(self) -> None:
+        taken = sum(account.active for account in self._accounts.values())
+        if self.places is not None and taken >= self.places:
+            raise Full("the service takes nobody else")
+
     def _answer(self) -> None:
-        if self.is_down:
+        if self.is_down or self.answers_left == 0:
             raise Unavailable("the service does not answer")
+        if self.answers_left is not None:
+            self.answers_left -= 1

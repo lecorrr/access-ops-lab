@@ -352,6 +352,7 @@ class FindingKind(models.TextChoices):
     ROLE_RAISED = "role_raised", "права підняли в обхід заявки"
     SECOND_ACCOUNT = "second_account", "другий запис однієї людини"
     CLOSURES_HELD = "closures_held", "забагато закриттів за раз"
+    SERVICE_FULL = "service_full", "сервіс більше нікого не приймає"
     OWNER_LEFT = "owner_left", "відповідальний більше не працює"
     POSITION_UNKNOWN = "position_unknown", "посади немає у стандартах"
     SEATS_OVER = "seats_over", "людей більше, ніж оплачених місць"

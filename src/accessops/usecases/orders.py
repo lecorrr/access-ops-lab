@@ -132,7 +132,7 @@ def _do(order: Order, actor: Actor, company: Company, outside: Outside, clock: C
             outcome = accounts.reconcile(
                 actor, company, order.service, connector, outside.envelopes, now, confirmed=True
             )
-            _need(not outcome.failed, ", ".join(outcome.failed))
+            _need(not outcome.problem, outcome.problem)
             result = f"змінено записів: {len(outcome.done)}"
         case OrderKind.CONFIRM_LEAVERS:
             synced = people.sync_people(actor, company, outside.hr.rows(), now, confirmed=True)

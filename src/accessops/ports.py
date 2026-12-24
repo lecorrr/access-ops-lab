@@ -34,6 +34,10 @@ class NotThere(OutsideError):
     """The account, secret or snapshot does not exist."""
 
 
+class Full(OutsideError):
+    """The service takes nobody else, whoever it is, until somebody makes room."""
+
+
 # --- people and accounts
 
 

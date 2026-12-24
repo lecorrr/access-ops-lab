@@ -81,6 +81,8 @@ class Notice(models.Model):
     attempts = models.PositiveIntegerField(default=0)
     next_try_at = models.DateTimeField()
     problem = models.TextField(blank=True)
+    # Something is broken now. It does not queue behind the greetings to a hundred newcomers.
+    urgent = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         db_table = "notices"

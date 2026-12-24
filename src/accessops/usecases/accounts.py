@@ -1,15 +1,23 @@
 """Bring the accounts of a service to what the register says, and report the rest."""
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 
 from django.db import transaction
 
 from accessops.company import Company, Service
 from accessops.core import access as rules
 from accessops.core.access import Account, Cause, Step, StepKind
-from accessops.ports import EnvelopeStore, NewAccount, OutsideError, ServiceConnector
+from accessops.ports import (
+    EnvelopeStore,
+    Full,
+    NewAccount,
+    OutsideError,
+    ServiceConnector,
+    Unavailable,
+)
 from accessops.registers.models import AccessStep, Envelope, Finding, KnownAccount, Person
 from accessops.usecases import findings
 from accessops.usecases.base import (
@@ -35,6 +43,9 @@ ACCOUNT_FINDINGS = {
 }
 # Closing comes first, and what gives more rights comes last.
 ORDER = [StepKind.DISABLE, StepKind.SET_ROLE, StepKind.ENABLE, StepKind.CREATE]
+NEEDS_ROOM = {StepKind.ENABLE, StepKind.CREATE}
+# One bad answer can be about one account. This many in a row are about the service.
+SILENT_AFTER = 3
 SAID = {
     StepKind.DISABLE: "закрито",
     StepKind.SET_ROLE: "змінено роль",
@@ -50,11 +61,24 @@ class Outcome:
     failed: list[str] = field(default_factory=list)
     waiting: int = 0  # tasks for a person
     held_back: int = 0  # closures that need a confirmation
+    no_room: list[str] = field(default_factory=list)  # logins it has no place for
+    left_undone: int = 0  # not even tried, because the service stopped answering
     findings: int = 0
 
     @property
     def needs_a_person(self) -> bool:
-        return bool(self.failed or self.waiting or self.held_back or self.findings)
+        return bool(
+            self.failed or self.waiting or self.held_back or self.no_room or self.left_undone
+            or self.findings
+        )  # fmt: skip
+
+    @property
+    def problem(self) -> str:
+        """What went wrong, in one line however many it was."""
+        parts = [some(self.failed)] if self.failed else []
+        if self.left_undone:
+            parts.append(f"без відповіді кілька разів поспіль, лишилося {self.left_undone}")
+        return "; ".join(parts)
 
 
 def reconcile(
@@ -78,22 +102,65 @@ def reconcile(
         steps, outcome.held_back = _hold_mass_closing(
             company, service, comparison.steps, accounts, confirmed, now
         )
-        people = people_by_login(step.login for step in steps)
-        settled = []
-        for step in sorted(steps, key=lambda step: ORDER.index(step.kind)):
-            person = people[step.login]
-            problem = _perform(company, service, connector, envelopes, person, step, now)
-            _log_step(actor, company, service, person, step, problem, now)
-            line = f"{step.kind.value} {step.login}"
-            (outcome.failed if problem else outcome.done).append(line)
-            if not problem:
-                settled.append(step)
+        do = partial(_perform, company, service, connector, envelopes)
+        settled = _settle(actor, company, service, steps, do, outcome, now)
         if settled:
             tell(DESK_CHANNEL, f"«{service.name}»: {_in_words(settled)}.", now)
+        if outcome.left_undone:
+            return outcome
+        _report_no_room(service, outcome.no_room, now)
         if steps:
             # What the pages show is what the service answers now, not what we meant to do.
             remember(service, connector.accounts(), comparison.owners, now)
         return outcome
+
+
+def _settle(
+    actor: Actor,
+    company: Company,
+    service: Service,
+    steps: Sequence[Step],
+    do: Callable[[Person, Step, datetime], None],
+    outcome: Outcome,
+    now: datetime,
+) -> list[Step]:
+    """Do the steps, write down how each went, and return those that went well.
+
+    One refusal stops nothing else. But a service that is full would refuse everybody who comes
+    after, and with one that is silent each of them would wait for the whole timeout.
+    """
+    people = people_by_login(step.login for step in steps)
+    settled: list[Step] = []
+    silent = 0
+    for number, step in enumerate(sorted(steps, key=lambda step: ORDER.index(step.kind)), 1):
+        if outcome.no_room and step.kind in NEEDS_ROOM:
+            outcome.no_room.append(step.login)
+            continue
+        person = people[step.login]
+        try:
+            do(person, step, now)
+        except Full:
+            outcome.no_room.append(step.login)
+            continue
+        except OutsideError as error:
+            silent = silent + 1 if isinstance(error, Unavailable) else 0
+            _log_failure(actor, service, person, step, str(error), now)
+            outcome.failed.append(f"{step.kind.value} {step.login}")
+        else:
+            silent = 0
+            _log_success(actor, company, service, person, step, now)
+            outcome.done.append(f"{step.kind.value} {step.login}")
+            settled.append(step)
+        if silent == SILENT_AFTER:
+            outcome.left_undone = len(steps) - number
+            break
+    return settled
+
+
+def _report_no_room(service: Service, waiting: Sequence[str], now: datetime) -> None:
+    text = f"«{service.name}» більше нікого не приймає. Без запису {len(waiting)}: {some(waiting)}."
+    seen = [findings.Seen(Finding.Kind.SERVICE_FULL, service.id, service.id, text)]
+    findings.sync({Finding.Kind.SERVICE_FULL}, service.id, seen if waiting else [], now)
 
 
 def compare(
@@ -186,11 +253,13 @@ def _hold_mass_closing(
     closing = [step for step in steps if step.kind is StepKind.DISABLE]
     active = sum(account.active for account in accounts)
     allowed = company.policy.access.closures_per_run.allows(len(closing), active)
-    held = [] if allowed or confirmed else closing
-    text = f"{len(held)} з {active} записів треба закрити одночасно. Чекаємо на підтвердження."
+    held = 0 if allowed or confirmed else len(closing)
+    text = f"{held} з {active} записів треба закрити одночасно. Чекаємо на підтвердження."
     seen = [findings.Seen(Finding.Kind.CLOSURES_HELD, service.id, service.id, text)] if held else []
     findings.sync({Finding.Kind.CLOSURES_HELD}, service.id, seen, now)
-    return [step for step in steps if step not in held], len(held)
+    if held:
+        steps = [step for step in steps if step.kind is not StepKind.DISABLE]
+    return list(steps), held
 
 
 def _perform(
@@ -201,21 +270,16 @@ def _perform(
     person: Person,
     step: Step,
     now: datetime,
-) -> str:
-    """Do one step; return what went wrong, or an empty string. One failure stops nothing else."""
-    try:
-        match step.kind:
-            case StepKind.CREATE:
-                _create(company, service, connector, envelopes, person, step, now)
-            case StepKind.ENABLE:
-                _open_again(company, service, connector, envelopes, person, step, now)
-            case StepKind.SET_ROLE:
-                connector.set_role(step.external_id or "", step.role or "")
-            case StepKind.DISABLE:
-                connector.disable(step.external_id or "")
-    except OutsideError as error:
-        return str(error)
-    return ""
+) -> None:
+    match step.kind:
+        case StepKind.CREATE:
+            _create(company, service, connector, envelopes, person, step, now)
+        case StepKind.ENABLE:
+            _open_again(company, service, connector, envelopes, person, step, now)
+        case StepKind.SET_ROLE:
+            connector.set_role(step.external_id or "", step.role or "")
+        case StepKind.DISABLE:
+            connector.disable(step.external_id or "")
 
 
 def _create(
@@ -260,16 +324,53 @@ def _open_again(
 
 
 @transaction.atomic
-def _log_step(
+def _log_success(
+    actor: Actor, company: Company, service: Service, person: Person, step: Step, now: datetime
+) -> None:
+    _new_step(actor, service, person, step, AccessStep.Status.DONE, "", now).save()
+    record(
+        actor, f"account.{step.kind.value}", person.login, now,
+        service=service.id, role=step.role, cause=step.cause.value,
+    )  # fmt: skip
+    if step.kind.value in CLOSING:
+        door_closed(company, service.id, now)
+    elif not person.has_left(now):
+        announce(company, service, person, now)
+
+
+@transaction.atomic
+def _log_failure(
+    actor: Actor, service: Service, person: Person, step: Step, problem: str, now: datetime
+) -> None:
+    """The same refusal every half an hour is one story with a last page, not a new one."""
+    this = _new_step(actor, service, person, step, AccessStep.Status.FAILED, problem, now)
+    last = (
+        AccessStep.objects.filter(person=person, service=service.id, kind=this.kind)
+        .order_by("-finished_at", "-id")
+        .first()
+    )
+    same = ("status", "role", "cause", "external_id", "note")
+    if last is not None and all(getattr(last, name) == getattr(this, name) for name in same):
+        last.finished_at = now
+        last.save(update_fields=["finished_at"])
+        return
+    this.save()
+    record(
+        actor, f"account.{step.kind.value}.failed", person.login, now,
+        service=service.id, role=step.role, cause=step.cause.value, problem=problem,
+    )  # fmt: skip
+
+
+def _new_step(
     actor: Actor,
-    company: Company,
     service: Service,
     person: Person,
     step: Step,
-    problem: str,
+    status: str,
+    note: str,
     now: datetime,
-) -> None:
-    AccessStep.objects.create(
+) -> AccessStep:
+    return AccessStep(
         person=person,
         service=service.id,
         kind=step.kind.value,
@@ -277,24 +378,19 @@ def _log_step(
         cause=step.cause.value,
         external_id=step.external_id or "",
         by_hand=False,
-        status=AccessStep.Status.FAILED if problem else AccessStep.Status.DONE,
+        status=status,
         opened_at=now,
         due_at=now,
         finished_at=now,
         finished_by=actor.login,
-        note=problem,
+        note=note,
     )
-    record(
-        actor, f"account.{step.kind.value}{'.failed' if problem else ''}", person.login, now,
-        service=service.id, role=step.role, cause=step.cause.value,
-        **({"problem": problem} if problem else {}),
-    )  # fmt: skip
-    if problem:
-        return
-    if step.kind.value in CLOSING:
-        door_closed(company, service.id, now)
-    elif not person.has_left(now):
-        announce(company, service, person, now)
+
+
+def some(names: Sequence[str], many: int = 10) -> str:
+    """`a, b, c і ще 5`: of a long list only the beginning."""
+    more = f" і ще {len(names) - many}" if len(names) > many else ""
+    return f"{', '.join(names[:many])}{more}"
 
 
 def _in_words(steps: Sequence[Step]) -> str:
@@ -303,8 +399,7 @@ def _in_words(steps: Sequence[Step]) -> str:
     for kind in ORDER:
         logins = [step.login for step in steps if step.kind is kind]
         if logins:
-            more = f" і ще {len(logins) - 10}" if len(logins) > 10 else ""
-            parts.append(f"{SAID[kind]} {len(logins)} ({', '.join(logins[:10])}{more})")
+            parts.append(f"{SAID[kind]} {len(logins)} ({some(logins)})")
     return ", ".join(parts)
 
 

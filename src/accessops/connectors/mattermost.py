@@ -3,12 +3,14 @@
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 from pydantic import BaseModel
 
 from accessops.connectors.http import Api
 from accessops.core.access import Account
 from accessops.ports import (
     AlreadyThere,
+    Full,
     IssuedToken,
     NewAccount,
     OutsideError,
@@ -111,9 +113,7 @@ class Mattermost:
         }
         answer = session.call("POST", "/users", also={400}, json=body)
         if answer.status_code == 400:
-            problem = str(answer.json().get("id", ""))
-            kind = AlreadyThere if "_exists" in problem else OutsideError
-            raise kind(f"mattermost: {who.login} was not created: {problem}")
+            raise _refusal(f"{who.login} was not created", answer)
         user_id = self._api.parse(_WithId, answer).id
         try:
             self._join_team(session, user_id)
@@ -126,7 +126,10 @@ class Mattermost:
 
     def enable(self, external_id: str) -> None:
         session = self._session()
-        session.call("PUT", f"/users/{external_id}/active", json={"active": True})
+        path = f"/users/{external_id}/active"
+        answer = session.call("PUT", path, also={400}, json={"active": True})
+        if answer.status_code == 400:
+            raise _refusal(f"{external_id} was not opened", answer)
         self._join_team(session, external_id)
 
     def set_role(self, external_id: str, role: str) -> None:
@@ -175,6 +178,17 @@ class Mattermost:
             if len(page) < REPORT_PAGE:
                 return seen
             params |= {"from_column_value": page[-1].username, "from_id": page[-1].id}
+
+
+def _refusal(what: str, answer: httpx.Response) -> OutsideError:
+    """Why it said no: Mattermost has a name for every reason."""
+    reason = str(answer.json().get("id", ""))
+    kind = OutsideError
+    if "_exists" in reason:
+        kind = AlreadyThere
+    elif "user_limit" in reason:  # 250 active accounts in the free edition
+        kind = Full
+    return kind(f"mattermost: {what}: {reason}")
 
 
 class MattermostToken:

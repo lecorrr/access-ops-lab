@@ -90,8 +90,8 @@ def check_access(company: Company, outside: Outside, clock: Clock) -> Result:
         else:
             outcomes.append(outcome)
     changed = sum(len(outcome.done) for outcome in outcomes)
-    failed = {one.service: ", ".join(one.failed) for one in outcomes if one.failed}
-    waiting = sum(one.waiting + one.held_back + one.findings for one in outcomes)
+    failed = {one.service: one.problem for one in outcomes if one.problem}
+    waiting = sum(one.waiting + one.held_back + len(one.no_room) + one.findings for one in outcomes)
     return Result(
         f"змінено записів: {changed}, чекає на людину: {waiting}, не вдалося: "
         f"{len(unreachable) + len(failed)}",
@@ -109,6 +109,7 @@ def _seen(outcome: accounts.Outcome) -> dict[str, Any]:
         "done": outcome.done,
         "waiting": outcome.waiting,
         "held_back": outcome.held_back,
+        "no_room": len(outcome.no_room),
         "findings": outcome.findings,
     }
 

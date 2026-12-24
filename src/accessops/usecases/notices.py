@@ -56,7 +56,7 @@ def _claim(now: datetime, limit: int) -> list[Notice]:
     due = (
         Notice.objects.select_for_update(skip_locked=True)
         .filter(sent_at__isnull=True, next_try_at__lte=now, attempts__lt=len(WAITS))
-        .order_by("created_at", "id")
+        .order_by("-urgent", "created_at", "id")
     )
     first = due.first()
     if first is None:

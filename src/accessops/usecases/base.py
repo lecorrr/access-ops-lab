@@ -84,9 +84,9 @@ def record(actor: Actor, action: str, subject: str, now: datetime, **detail: Any
     )
 
 
-def tell(to: str, text: str, now: datetime) -> None:
+def tell(to: str, text: str, now: datetime, urgent: bool = False) -> None:
     """Queue a message. It goes out only if the surrounding transaction commits."""
-    Notice.objects.create(to=to, text=text, created_at=now, next_try_at=now)
+    Notice.objects.create(to=to, text=text, created_at=now, next_try_at=now, urgent=urgent)
 
 
 def tell_all(logins: set[str], text: str, now: datetime) -> None:
