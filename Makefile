@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help install format check test test-db docs env images build up down logs clean day who \
-	check-stack tests-image test-stack audit deploy rollback
+.PHONY: help install format check test test-db docs env images build up down logs clean \
+	clean-images day who check-stack tests-image test-stack audit deploy rollback
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and
 # pytest plugins ahead of the virtual environment's.
@@ -23,7 +23,8 @@ help:
 	@echo "  who          how to sign in as somebody from that day: make who WHO=roman.bondar"
 	@echo "  logs         follow the logs of the desk"
 	@echo "  down         stop everything; the data stays"
-	@echo "  clean        stop everything and delete the data, the secrets and the images"
+	@echo "  clean        stop everything and delete the data, the secrets and the desk's images"
+	@echo "  clean-images the same, and the downloaded images of the services: about 6 GB"
 	@echo "Another version of the desk in the running lab:"
 	@echo "  build        images tagged with VERSION, by default the current commit"
 	@echo "  deploy       copy the database, migrate, replace, and go back by itself if that fails"
@@ -109,6 +110,15 @@ clean:
 	docker image ls --quiet --filter 'reference=access-ops-lab/*' | sort --unique \
 		| xargs --no-run-if-empty docker image rm --force
 	rm -rf stack/outside stack/saas stack/hr/people.csv stack/day.json .env
+
+# Docker refuses to delete an image that a container of another project uses, and says so.
+clean-images: clean
+	@$(COMPOSE) --profile '*' config --no-interpolate --images | grep '@sha256:' | sort --unique \
+		| while read -r image; do \
+			if docker image inspect "$$image" > /dev/null 2>&1; then \
+				docker image rm "$$image" || true; \
+			fi; \
+		done
 
 day:
 	@uv run --env-file .env python -m tests.day

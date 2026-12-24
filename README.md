@@ -87,7 +87,10 @@ make who WHO=artur.zinchenko
 
 ![Passwords of the services: where each is kept, who changes it, and when that is due](docs/images/credentials.png)
 
-`make down` stops it, `make clean` deletes everything it created, `make help` lists the rest.
+`make down` stops it and keeps the data. `make clean` deletes the data, the secrets and the desk's own
+images. `make clean-images` also deletes the downloaded ones, about 6 GB, except those that another
+project's container uses. Docker's build cache belongs to all your projects, so it stays until you run
+`docker builder prune`. `make help` lists the rest.
 
 ## Run and change it
 
