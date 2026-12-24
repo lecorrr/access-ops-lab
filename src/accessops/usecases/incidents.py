@@ -18,6 +18,7 @@ from accessops.registers.models import (
     Finding,
     Incident,
     IncidentNote,
+    Person,
 )
 from accessops.usecases.base import (
     DESK_CHANNEL,
@@ -187,7 +188,8 @@ def _escalate(actor: Actor, incident: Incident, to: str, why: str, now: datetime
     incident.escalated_at = now
     incident.escalated_to = to
     incident.save(update_fields=["escalated_at", "escalated_to"])
-    _note(incident, actor, f"Передано {to}: {why}", now)
+    whom = Person.objects.filter(login=to).values_list("full_name", flat=True).first() or to
+    _note(incident, actor, f"Передано другій лінії, це {whom}: {why}", now)
     record(actor, "incident.escalated", f"incident {incident.pk}", now, to=to)
     tell(to, f"Вам передано інцидент №{incident.pk}: {incident.summary} ({why})", now)
 

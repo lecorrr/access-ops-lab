@@ -9,7 +9,7 @@
     <tbody>{% for one in open %}
       <tr><td><a href="{% url 'incident' one.pk %}">{{ one.pk }}</a></td><td>{% badge one.severity one.get_severity_display %}</td><td><a href="{% url 'incident' one.pk %}">{{ one.summary }}</a>{% if one.calmed_at %} <span class="quiet">сповіщення зникло</span>{% endif %}</td>
         <td>{{ one.service|service|default:"—" }}</td><td{% if not one.taken_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</td>
-        <td>{{ one.taken_by.full_name|default:"ніхто" }}{% if one.escalated_to %}<br><span class="quiet">передано {{ one.escalated_to }}</span>{% endif %}</td></tr>
+        <td>{{ one.taken_by.full_name|default:"ніхто" }}{% if one.escalated_to %}<br><span class="quiet">передано: {{ names|pick:one.escalated_to }}</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Усе працює.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 <section class="card">

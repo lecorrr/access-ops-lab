@@ -56,9 +56,18 @@ groups:
           first_step: "Перевірте, чи працює Mattermost і чи чинний токен бота на сторінці «Облікові дані»."
           runbook: mattermost
 
+      # Counted the way ManyFailedSignIns is, and for the same reason: see there.
       - alert: ManyRefusals
-        expr: sum by (service, route) (increase(accessops_page_seconds_count{status="4xx"}[10m])) > 40
+        expr: >-
+          sum by (service, route) (
+            (
+              accessops_page_seconds_count{status="4xx"}
+              unless accessops_page_seconds_count{status="4xx"} offset 10m
+            ) and on (job, instance) (up offset 10m == 1)
+            or
+            increase(accessops_page_seconds_count{status="4xx"}[10m])
+          ) > 40
         labels: { severity: warning }
         annotations:
-          summary: "Хтось отримав {{ $value | printf \"%.0f\" }} відмов поспіль на сторінці {{ $labels.route }}."
+          summary: "Відмов на сторінці {{ $labels.route }} за десять хвилин: {{ $value | printf \"%.0f\" }}."
           first_step: "У журналі web знайдіть, чий це логін, і спитайте людину, що вона шукала. Не знає: це до безпеки."

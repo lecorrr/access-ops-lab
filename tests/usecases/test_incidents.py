@@ -168,6 +168,8 @@ def test_a_taken_incident_is_passed_to_the_owner_of_the_service(
         incidents.escalate(operator, settled.company, incident.pk, " ", settled.now)
     incidents.escalate(operator, settled.company, incident.pk, "журнал чистий", settled.now)
     assert "журнал чистий" in settled.told(OWNER)[-1]
+    note = incident.notes.latest("at", "pk")
+    assert note.text == "Передано другій лінії, це Олена Власна: журнал чистий"
     with pytest.raises(DeskError, match=f"Уже передано: {OWNER}"):
         incidents.escalate(operator, settled.company, incident.pk, "ще раз", settled.now)
 

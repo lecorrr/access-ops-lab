@@ -100,6 +100,24 @@ tests:
               first_step: Перевірте, чи працює Mattermost і чи чинний токен бота на сторінці «Облікові дані».
               runbook: mattermost
 
+  - name: somebody tries a door that nobody has touched before, faster than one look
+    interval: 1m
+    input_series:
+      - series: 'up{service="desk",job="desk",instance="w"}'
+        values: "1x40"
+      - series: 'accessops_page_seconds_count{route="incident",status="4xx",service="desk",job="desk",instance="w"}'
+        values: "_x19 60x20"
+    alert_rule_test:
+      - { eval_time: 18m, alertname: ManyRefusals, exp_alerts: [] }
+      - eval_time: 21m
+        alertname: ManyRefusals
+        exp_alerts:
+          - exp_labels: { route: incident, service: desk, severity: warning }
+            exp_annotations:
+              summary: "Відмов на сторінці incident за десять хвилин: 60."
+              first_step: "У журналі web знайдіть, чий це логін, і спитайте людину, що вона шукала. Не знає: це до безпеки."
+      - { eval_time: 32m, alertname: ManyRefusals, exp_alerts: [] }
+
   - name: somebody tries every door
     interval: 1m
     input_series:
@@ -112,5 +130,5 @@ tests:
         exp_alerts:
           - exp_labels: { route: review, service: desk, severity: warning }
             exp_annotations:
-              summary: Хтось отримав 100 відмов поспіль на сторінці review.
+              summary: "Відмов на сторінці review за десять хвилин: 100."
               first_step: "У журналі web знайдіть, чий це логін, і спитайте людину, що вона шукала. Не знає: це до безпеки."

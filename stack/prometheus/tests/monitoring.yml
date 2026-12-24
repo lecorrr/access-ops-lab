@@ -77,6 +77,36 @@ tests:
               summary: "Правила сповіщень не обчислюються: /etc/prometheus/rules/desk.yml;desk."
               first_step: "На сервері: docker compose logs --tail 50 prometheus."
 
+  - name: a burst faster than one look, in a counter that did not exist before it
+    interval: 1m
+    input_series:
+      - series: 'up{service="keycloak",job="keycloak",instance="k"}'
+        values: "1x40"
+      - series: 'keycloak_user_events_total{event="login",error="invalid_user_credentials",service="keycloak",job="keycloak",instance="k"}'
+        values: "_x19 45x20"
+    alert_rule_test:
+      - { eval_time: 18m, alertname: ManyFailedSignIns, exp_alerts: [] }
+      - eval_time: 21m
+        alertname: ManyFailedSignIns
+        exp_alerts:
+          - exp_labels: { service: keycloak, severity: warning }
+            exp_annotations:
+              summary: "Невдалих спроб увійти за десять хвилин: 45."
+              first_step: "У Keycloak, розділ «Події»: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."
+      - { eval_time: 32m, alertname: ManyFailedSignIns, exp_alerts: [] }
+
+  - name: old failures are not news when the monitoring itself has just started
+    interval: 1m
+    input_series:
+      - series: 'up{service="keycloak",job="keycloak",instance="k"}'
+        values: "_x5 1x30"
+      - series: 'keycloak_user_events_total{event="login",error="invalid_user_credentials",service="keycloak",job="keycloak",instance="k"}'
+        values: "_x5 500x30"
+    alert_rule_test:
+      - { eval_time: 6m, alertname: ManyFailedSignIns, exp_alerts: [] }
+      - { eval_time: 14m, alertname: ManyFailedSignIns, exp_alerts: [] }
+      - { eval_time: 20m, alertname: ManyFailedSignIns, exp_alerts: [] }
+
   - name: a few wrong passwords a minute are people, many are not
     interval: 1m
     input_series:
@@ -91,5 +121,5 @@ tests:
         exp_alerts:
           - exp_labels: { service: keycloak, severity: warning }
             exp_annotations:
-              summary: За десять хвилин 80 невдалих спроб увійти.
+              summary: "Невдалих спроб увійти за десять хвилин: 80."
               first_step: "У Keycloak, розділ «Події»: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."

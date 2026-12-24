@@ -12,7 +12,7 @@
     <dt>Відкрито</dt><dd>{{ one.opened_at|moment }}</dd>
     <dt>Відповісти до</dt><dd{% if not one.taken_at and not one.closed_at and one.respond_by < now %} class="late"{% endif %}>{{ one.respond_by|moment }}</dd>
     <dt>Узяв або взяла</dt><dd>{% if one.taken_by %}{{ one.taken_by.full_name }}, {{ one.taken_at|moment }}{% else %}ще ніхто{% endif %}</dd>
-    {% if one.escalated_to %}<dt>Передано</dt><dd>{{ one.escalated_to }}, {{ one.escalated_at|moment }}</dd>{% endif %}
+    {% if one.escalated_to %}<dt>Передано</dt><dd>{{ names|pick:one.escalated_to }}, {{ one.escalated_at|moment }}</dd>{% endif %}
     {% if one.calmed_at %}<dt>Сповіщення зникло</dt><dd>{{ one.calmed_at|moment }}</dd>{% endif %}
     {% if one.closed_at %}<dt>Що це було</dt><dd>{{ one.what_it_was }} ({{ names|pick:one.closed_by }}, {{ one.closed_at|moment }})</dd>{% endif %}
   </dl>
@@ -21,7 +21,7 @@
 <section class="card">
   <h2>Що робили</h2>
   <ul class="plain notes">{% for note in notes %}
-    <li><span class="quiet">{{ note.at|moment }}, {{ note.author }}</span><br>{{ note.text }}</li>
+    <li><span class="quiet">{{ note.at|moment }}, {{ names|pick:note.author }}</span><br>{{ note.text }}</li>
   {% empty %}<li class="none">Ще нічого не записано.</li>{% endfor %}</ul>
   {% if may_note and not one.closed_at %}{% button "Записати" "note-incident" one.pk note="Що перевірено або зроблено" %}{% endif %}
 </section>

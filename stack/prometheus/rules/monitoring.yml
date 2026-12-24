@@ -47,10 +47,22 @@ groups:
   - name: sign-in
     rules:
       # Keycloak locks an account by itself after repeated failures. This is about many of them.
+      #
+      # increase() never counts what a counter was born with, and these are born with the first
+      # failure: a burst between two looks would go unseen. So a counter that appeared in these
+      # ten minutes counts in full, if its target was being watched before that. Without the
+      # second condition everything old would be news after each start of Prometheus.
       - alert: ManyFailedSignIns
         expr: >-
-          sum by (service) (increase(keycloak_user_events_total{event="login",error!=""}[10m])) > 30
+          sum by (service) (
+            (
+              keycloak_user_events_total{event="login",error!=""}
+              unless keycloak_user_events_total{event="login",error!=""} offset 10m
+            ) and on (job, instance) (up offset 10m == 1)
+            or
+            increase(keycloak_user_events_total{event="login",error!=""}[10m])
+          ) > 30
         labels: { severity: warning }
         annotations:
-          summary: "За десять хвилин {{ $value | printf \"%.0f\" }} невдалих спроб увійти."
+          summary: "Невдалих спроб увійти за десять хвилин: {{ $value | printf \"%.0f\" }}."
           first_step: "У Keycloak, розділ «Події»: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."
