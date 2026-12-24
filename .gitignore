@@ -1,4 +1,5 @@
 .env
+.env.new
 .venv/
 __pycache__/
 *.pyc

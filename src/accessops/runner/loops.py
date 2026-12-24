@@ -37,6 +37,7 @@ def works(company: Company, runbooks: Mapping[str, Runbook], outside: Outside) -
     table = duties(company, runbooks, outside, clock)
 
     def messages() -> None:
+        incidents.notice_silence(company, clock())
         incidents.escalate_unanswered(company, clock())
         notices.deliver(outside.chat, clock())
 
@@ -98,4 +99,5 @@ def run(
         return run_loops(works(company, runbooks, outside), stop, beats)
     finally:
         server.shutdown()
+        server.server_close()
         log.info("the runner is down")

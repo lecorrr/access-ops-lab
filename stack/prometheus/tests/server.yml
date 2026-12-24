@@ -1,0 +1,92 @@
+rule_files: [../rules/server.yml]
+evaluation_interval: 5m
+tests:
+  - name: a disk that is almost full counts once, however often it is mounted
+    interval: 5m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{device="/dev/sda",mountpoint="/",instance="s"}'
+        values: "50x3 8x10"
+      - series: 'node_filesystem_size_bytes{device="/dev/sda",mountpoint="/",instance="s"}'
+        values: "100x13"
+      - series: 'node_filesystem_avail_bytes{device="/dev/sda",mountpoint="/var/lib/docker",instance="s"}'
+        values: "50x3 8x10"
+      - series: 'node_filesystem_size_bytes{device="/dev/sda",mountpoint="/var/lib/docker",instance="s"}'
+        values: "100x13"
+    alert_rule_test:
+      - { eval_time: 15m, alertname: DiskAlmostFull, exp_alerts: [] }
+      - eval_time: 40m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { device: /dev/sda, instance: s, severity: critical }
+            exp_annotations:
+              summary: На диску /dev/sda лишилося 8% місця.
+              first_step: "На сервері: docker system df, далі du -xh --max-depth=2 / | sort -h | tail."
+              runbook: server
+
+  - name: a disk that loses two percent an hour, but not in the first hours after a start
+    interval: 5m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{device="/dev/sda",mountpoint="/",instance="s"}'
+        values: "42000-167x72"
+      - series: 'node_filesystem_size_bytes{device="/dev/sda",mountpoint="/",instance="s"}'
+        values: "100000x72"
+    alert_rule_test:
+      - { eval_time: 170m, alertname: DiskFillsSoon, exp_alerts: [] }
+      - eval_time: 5h
+        alertname: DiskFillsSoon
+        exp_alerts:
+          - exp_labels: { device: /dev/sda, instance: s, severity: warning }
+            exp_annotations:
+              summary: За такого темпу диск /dev/sda заповниться менш ніж за добу.
+              first_step: "На сервері: docker system df. Знайдіть, що росте, поки місце ще є."
+              runbook: server
+
+  - name: memory
+    interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="s"}'
+        values: "50 5 50x10 5x20"
+      - series: 'node_memory_MemTotal_bytes{instance="s"}'
+        values: "100x32"
+    alert_rule_test:
+      - { eval_time: 10m, alertname: MemoryShort, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: MemoryShort
+        exp_alerts:
+          - exp_labels: { instance: s, severity: warning }
+            exp_annotations:
+              summary: На сервері вільно лише 5% памʼяті.
+              first_step: "На сервері: docker stats --no-stream. Хто зайняв більше, ніж учора?"
+              runbook: server
+
+  - name: a process that was killed for its memory
+    interval: 1m
+    input_series:
+      - series: 'node_vmstat_oom_kill{instance="s"}'
+        values: "3x20 4x20"
+    alert_rule_test:
+      - { eval_time: 20m, alertname: ProcessKilled, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: ProcessKilled
+        exp_alerts:
+          - exp_labels: { instance: s, severity: warning }
+            exp_annotations:
+              summary: Серверу або контейнеру забракло памʼяті, і система зупинила процес.
+              first_step: "На сервері: docker compose ps покаже, хто щойно перезапустився."
+              runbook: server
+
+  - name: busy processors
+    interval: 1m
+    input_series:
+      - series: 'node_cpu_seconds_total{instance="s",cpu="0",mode="idle"}'
+        values: "0+30x20 600+3x60"
+    alert_rule_test:
+      - { eval_time: 40m, alertname: ProcessorBusy, exp_alerts: [] }
+      - eval_time: 75m
+        alertname: ProcessorBusy
+        exp_alerts:
+          - exp_labels: { instance: s, severity: warning }
+            exp_annotations:
+              summary: Процесор сервера зайнятий на 95% вже пів години.
+              first_step: "На сервері: docker stats --no-stream. Чи це не копіювання й не відновлення?"
+              runbook: server

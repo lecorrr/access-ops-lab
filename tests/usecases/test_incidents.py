@@ -1,5 +1,6 @@
 """The first line: one incident for one alert, an answer in time, and a written explanation."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -70,6 +71,68 @@ def test_a_calm_alert_that_nobody_knew_opens_nothing(settled: World) -> None:
 def test_an_alert_about_something_outside_the_register_still_counts(settled: World) -> None:
     incidents.receive(settled.company, [alert(service="who-knows")], settled.now)
     assert Incident.objects.get().service == ""
+
+
+def test_an_alert_without_a_runbook_gets_the_one_of_its_service(settled: World) -> None:
+    incidents.receive(settled.company, [replace(alert(), runbook="")], settled.now)
+    assert Incident.objects.get().runbook == settled.company.service("code").runbook
+
+
+# --- the monitoring itself
+
+
+def beat(world: World) -> None:
+    watchdog = replace(alert(Severity.INFO), name="Watchdog", fingerprint="always")
+    assert incidents.receive(world.company, [watchdog], world.now) == 0
+
+
+def minutes_pass(world: World, minutes: int) -> None:
+    world.later(minutes=minutes)
+    incidents.notice_silence(world.company, world.now)
+
+
+def test_monitoring_that_speaks_up_is_not_an_incident(settled: World) -> None:
+    for _ in range(4):
+        beat(settled)
+        minutes_pass(settled, 15)
+    assert not Incident.objects.exists()
+
+
+def test_monitoring_that_went_silent_is_an_incident(settled: World) -> None:
+    beat(settled)
+    heard = settled.now
+    minutes_pass(settled, 16)
+    minutes_pass(settled, 1)
+    silence = Incident.objects.get()
+    assert silence.severity == "critical"
+    assert f"мовчить з {heard.astimezone(settled.company.about.timezone):%d.%m.%Y %H:%M}" in (
+        silence.summary
+    )
+    beat(settled)
+    minutes_pass(settled, 1)
+    silence.refresh_from_db()
+    assert silence.calmed_at == settled.now
+
+
+def test_monitoring_that_was_never_connected_is_an_incident_too(settled: World) -> None:
+    minutes_pass(settled, 0)
+    minutes_pass(settled, 14)
+    assert not Incident.objects.exists()
+    minutes_pass(settled, 2)
+    assert Incident.objects.get().alert == "MonitoringSilent"
+
+
+def test_one_silence_is_one_incident_and_the_next_silence_another(settled: World) -> None:
+    beat(settled)
+    minutes_pass(settled, 16)
+    incidents.close_incident(
+        settled.actor(OPERATOR), Incident.objects.get().pk, "Оновлюємо Prometheus.", settled.now
+    )
+    minutes_pass(settled, 10)
+    assert Incident.objects.count() == 1, "whoever closed it knows that it is still silent"
+    beat(settled)
+    minutes_pass(settled, 16)
+    assert Incident.objects.count() == 2
 
 
 def test_an_incident_is_taken_by_one_person(settled: World, incident: Incident) -> None:

@@ -13,3 +13,4 @@ runbook_reread_after_days: 180
 user_lists_checked_within_days: 35
 reminders: { days: [30, 14, 7, 3, 1, 0], deputy_from: 7, everyone_from: 1 }
 answer_alerts_within_minutes: { critical: 15, warning: 240, info: 540 }
+monitoring_silent_after_minutes: 15

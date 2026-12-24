@@ -1,0 +1,11 @@
+# The dashboards live in git. Whoever wants to change one edits a copy in Grafana, exports it and
+# replaces the file: a change made in place would be gone after the next start.
+apiVersion: 1
+providers:
+  - name: lab
+    folder: Чергування
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

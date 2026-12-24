@@ -1,0 +1,64 @@
+# The desk itself. These also go straight to the channel, past the desk.
+groups:
+  - name: desk
+    rules:
+      - alert: RunnerDown
+        expr: up{job="runner"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Виконавець служби доступів не працює: доступи не закриваються, копії не робляться."
+          first_step: "На сервері: docker compose logs --tail 50 runner."
+
+      - alert: RunnerStuck
+        expr: >-
+          time() - accessops_loop_beat_timestamp_seconds{loop!="duties"} > 180
+          or time() - accessops_loop_beat_timestamp_seconds{loop="duties"} > 3600
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Виконавець завис: цикл {{ $labels.loop }} не озивався {{ $value | humanizeDuration }}."
+          first_step: "На сервері: docker compose logs --tail 50 runner, далі docker compose restart runner."
+
+      - alert: DeskErrors
+        expr: >-
+          sum by (service) (rate(accessops_page_seconds_count{status="5xx"}[5m]))
+          / sum by (service) (rate(accessops_page_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Служба доступів відповідає помилкою на {{ $value | humanizePercentage }} запитів."
+          first_step: "На сервері: docker compose logs --tail 200 web | grep '\"level\": \"error\"'."
+
+      - alert: DeskSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (service, le) (rate(accessops_page_seconds_bucket[10m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Кожна двадцята сторінка служби доступів відкривається довше ніж {{ $value | printf \"%.1f\" }} с."
+          first_step: "Перевірте у Grafana, на дашборді «Служба доступів», які сторінки повільні."
+
+      - alert: OrderWaits
+        expr: accessops_order_waits_seconds > 300
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Наказ оператора чекає на виконання вже {{ $value | humanizeDuration }}."
+          first_step: "На сервері: docker compose logs --tail 50 runner. Чи не робиться саме зараз копія?"
+
+      - alert: MessagesNotDelivered
+        expr: accessops_notices_undelivered > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Mattermost не прийняв повідомлень: {{ $value }}. Люди про щось не дізналися."
+          first_step: "Перевірте, чи працює Mattermost і чи чинний токен бота на сторінці «Облікові дані»."
+          runbook: mattermost
+
+      - alert: ManyRefusals
+        expr: sum by (service, route) (increase(accessops_page_seconds_count{status="4xx"}[10m])) > 40
+        labels: { severity: warning }
+        annotations:
+          summary: "Хтось отримав {{ $value | printf \"%.0f\" }} відмов поспіль на сторінці {{ $labels.route }}."
+          first_step: "У журналі web знайдіть, чий це логін, і спитайте людину, що вона шукала. Не знає: це до безпеки."

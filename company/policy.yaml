@@ -26,3 +26,5 @@ answer_alerts_within_minutes:
   critical: 15
   warning: 240
   info: 540
+# Моніторинг озивається кожні п'ять хвилин. Мовчання довше за це стає інцидентом саме.
+monitoring_silent_after_minutes: 15

@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.db.models import Q
@@ -12,6 +12,7 @@ from accessops.core.triage import Severity, triage
 from accessops.registers.models import (
     AccessRequest,
     AccessStep,
+    Beat,
     ControlRun,
     Deadline,
     Finding,
@@ -31,6 +32,10 @@ from accessops.usecases.base import (
     tell,
     tell_all,
 )
+
+# The alert that always fires. It proves that the whole way here works, so its silence is news.
+WATCHDOG = "Watchdog"
+MONITORING = "monitoring"
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +57,9 @@ def receive(company: Company, alerts: Iterable[Alert], now: datetime) -> int:
     """Turn alerts into incidents. The same alert again does not make a second one."""
     opened = 0
     for alert in alerts:
+        if alert.name == WATCHDOG:
+            Beat.objects.update_or_create(name=MONITORING, defaults={"heard_at": now})
+            continue
         incident = (
             Incident.objects.select_for_update()
             .filter(fingerprint=alert.fingerprint, closed_at__isnull=True)
@@ -71,17 +79,41 @@ def receive(company: Company, alerts: Iterable[Alert], now: datetime) -> int:
     return opened
 
 
+@transaction.atomic
+def notice_silence(company: Company, now: datetime) -> None:
+    """Dead monitoring reports nothing, which looks the same as a quiet day."""
+    beat, _ = Beat.objects.get_or_create(name=MONITORING, defaults={"heard_at": now})
+    longest = timedelta(minutes=company.policy.monitoring_silent_after_minutes)
+    since = day_and_time(beat.heard_at, company)
+    silence = Alert(
+        fingerprint="monitoring is silent",
+        name="MonitoringSilent",
+        firing=now - beat.heard_at > longest,
+        severity=Severity.CRITICAL,
+        service=MONITORING,
+        summary=f"Моніторинг мовчить з {since}: про жодну поломку зараз не дізнаємося.",
+        first_step="На сервері: docker compose ps prometheus alertmanager.",
+        runbook="",
+    )
+    # One incident for one silence, also when it is closed before the monitoring is back.
+    known = Incident.objects.filter(
+        fingerprint=silence.fingerprint, opened_at__gt=beat.heard_at, closed_at__isnull=False
+    )
+    if not (silence.firing and known.exists()):
+        receive(company, [silence], now)
+
+
 def _open(company: Company, alert: Alert, now: datetime) -> None:
     answer = triage(alert.severity, now, company.about.week, company.policy.alert_promises)
-    known = {service.id for service in company.services}
+    service = next((one for one in company.services if one.id == alert.service), None)
     incident = Incident.objects.create(
         fingerprint=alert.fingerprint,
         alert=alert.name,
-        service=alert.service if alert.service in known else "",
+        service=service.id if service else "",
         severity=alert.severity.value,
         summary=alert.summary or alert.name,
         first_step=alert.first_step,
-        runbook=alert.runbook,
+        runbook=alert.runbook or (service.runbook if service else ""),
         opened_at=now,
         respond_by=answer.respond_by,
     )

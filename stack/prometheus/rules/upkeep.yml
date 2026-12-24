@@ -1,0 +1,31 @@
+# Work that nobody misses until it is too late.
+groups:
+  - name: upkeep
+    rules:
+      - alert: ControlOverdue
+        expr: accessops_control_overdue == 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Регулярна перевірка {{ $labels.control }} не відбулася вчасно."
+          first_step: "Відкрийте «Перевірки»: там видно, чим закінчилася остання спроба. Запустіть ще раз."
+
+      # The desk is what tells, and the copy is another's: its owner should hear of it.
+      - alert: BackupBad
+        expr: accessops_backup_bad == 1
+        for: 10m
+        labels: { severity: warning, service: "{{ $labels.exported_service }}" }
+        annotations:
+          summary: "Свіжої придатної копії {{ $labels.exported_service }} немає."
+          first_step: "Відкрийте «Копії»: там написано, що не так. Запустіть копіювання ще раз."
+          runbook: backups
+
+      # The owner, the deputy and the channel have been told by now, several times.
+      - alert: NotRenewed
+        expr: accessops_deadline_timestamp_seconds{kind!="certificate"} - time() < 86400
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "«{{ $labels.subject }}» закінчується менш ніж за добу, і цього ще не продовжено."
+          first_step: "Зателефонуйте відповідальному зі сторінки «Строки». Не відповідає: заступникові."
+          runbook: renewals

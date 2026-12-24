@@ -30,7 +30,7 @@ from accessops.fakes import (
 )
 from accessops.ports import CertificateFacts, HrRow, Outside
 from accessops.registers.models import ControlRun, Grant, JournalEntry, Notice, Person
-from accessops.usecases import accounts, grants, people
+from accessops.usecases import accounts, grants, orders, people
 from accessops.usecases.base import RUNNER, Actor
 from accessops.usecases.controls import run_due
 from accessops.usecases.duties import duties
@@ -155,6 +155,9 @@ class World:
     def run_due(self) -> int:
         table = duties(self.company, self.runbooks, self.outside, self.clock)
         return run_due(self.company, table, self.clock)
+
+    def run_orders(self) -> int:
+        return orders.carry_out(self.company, self.outside, self.clock)
 
     def actor(self, login: str) -> Actor:
         return actor_for(self.company, login, {"employee", "auditor", "operator"}, self.now)

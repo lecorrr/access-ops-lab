@@ -1,0 +1,56 @@
+# Whether the monitoring can be believed.
+groups:
+  - name: monitoring
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: info, service: monitoring }
+        annotations:
+          summary: "Моніторинг працює."
+          first_step: "Нічого: це сповіщення спрацьовує завжди, і насторожити має його відсутність."
+
+      - alert: TargetDown
+        expr: up{job!="runner"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Prometheus не отримує вимірів з {{ $labels.instance }}: про поломки там не дізнаємося."
+          first_step: "Відкрийте http://localhost:8405/targets: там написано, чим закінчилася спроба."
+          runbook: monitoring
+
+      - alert: AlertsNotDelivered
+        expr: sum by (service, integration) (increase(alertmanager_notifications_failed_total[10m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Alertmanager не може доставити сповіщення через {{ $labels.integration }}."
+          first_step: "На сервері: docker compose logs --tail 50 alertmanager."
+
+      - alert: ConfigurationRefused
+        expr: >-
+          prometheus_config_last_reload_successful == 0
+          or alertmanager_config_last_reload_successful == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Моніторинг не прийняв нових налаштувань і працює зі старими."
+          first_step: "На компʼютері: make check-stack покаже рядок із помилкою."
+
+      - alert: RulesFail
+        expr: sum by (service, rule_group) (increase(prometheus_rule_evaluation_failures_total[10m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Правила сповіщень не обчислюються: {{ $labels.rule_group }}."
+          first_step: "На сервері: docker compose logs --tail 50 prometheus."
+
+  - name: sign-in
+    rules:
+      # Keycloak locks an account by itself after repeated failures. This is about many of them.
+      - alert: ManyFailedSignIns
+        expr: >-
+          sum by (service) (increase(keycloak_user_events_total{event="login",error!=""}[10m])) > 30
+        labels: { severity: warning }
+        annotations:
+          summary: "За десять хвилин {{ $value | printf \"%.0f\" }} невдалих спроб увійти."
+          first_step: "У Keycloak, розділ «Події»: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."

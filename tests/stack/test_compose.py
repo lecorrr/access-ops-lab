@@ -1,0 +1,64 @@
+"""What every container of the lab has to observe, and who can reach whom."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = yaml.safe_load((ROOT / "compose.yaml").read_text())
+SERVICES: dict[str, dict[str, Any]] = COMPOSE["services"]
+ONCE = {"migrate", "stack-tests"}  # they do their work and end
+
+
+def networks(name: str) -> set[str]:
+    return set(SERVICES[name]["networks"])
+
+
+@pytest.mark.parametrize("name", SERVICES)
+def test_a_container_gets_no_more_than_it_needs(name: str) -> None:
+    service = SERVICES[name]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert service["cap_drop"] == ["ALL"]
+    assert not service.get("privileged")
+    assert "cap_add" not in service
+    assert service["mem_limit"]
+    assert service["logging"]["options"]["max-size"]
+
+
+@pytest.mark.parametrize("name", sorted(set(SERVICES) - ONCE))
+def test_a_container_that_runs_says_whether_it_works(name: str) -> None:
+    assert SERVICES[name]["healthcheck"]["test"]
+    assert SERVICES[name]["restart"] == "unless-stopped"
+
+
+@pytest.mark.parametrize("name", SERVICES)
+def test_nothing_listens_beyond_this_machine(name: str) -> None:
+    assert all(port.startswith("127.0.0.1:") for port in SERVICES[name].get("ports", []))
+
+
+@pytest.mark.parametrize("name", SERVICES)
+def test_an_image_is_ours_or_pinned(name: str) -> None:
+    image = SERVICES[name]["image"]
+    assert image.startswith("access-ops-lab/") or "@sha256:" in image
+
+
+def test_the_pages_reach_only_what_they_work_with() -> None:
+    """Whoever takes them over still finds no service that the desk looks after."""
+    neighbours = {name for name in SERVICES if networks(name) & networks("web")} - {"web"}
+    assert neighbours == {
+        "postgres", "migrate", "keycloak", "openbao",
+        # They come to the pages, which is why they are on the same network.
+        "prometheus", "alertmanager", "blackbox",
+    }  # fmt: skip
+
+
+def test_the_pages_have_no_key_of_the_runner() -> None:
+    given = {str(value) for value in SERVICES["web"]["environment"].values()}
+    for secret in ("OPENBAO_ROLE_ID", "OPENBAO_SECRET_ID", "RESTIC_PASSWORD", "DB_OWNER_PASSWORD"):
+        assert f"${{{secret}}}" not in given
+
+
+def test_the_database_of_restores_is_nowhere_near_the_live_one() -> None:
+    assert networks("scratch-db").isdisjoint(networks("postgres"))

@@ -293,6 +293,7 @@ class Policy(Strict):
     user_lists_checked_within_days: PositiveInt
     reminders: Reminders
     answer_alerts_within_minutes: Mapping[Severity, PositiveInt]
+    monitoring_silent_after_minutes: PositiveInt
 
     @property
     def alert_promises(self) -> dict[Severity, timedelta]:

@@ -1,0 +1,47 @@
+# What people would notice themselves, a few minutes later.
+groups:
+  - name: services
+    rules:
+      - alert: ServiceDown
+        expr: probe_success{job="health"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Сервіс {{ $labels.service }} не відповідає."
+          first_step: "На сервері: docker compose ps {{ $labels.service }}, далі docker compose logs --tail 50 {{ $labels.service }}."
+
+      - alert: ServiceSlow
+        expr: avg_over_time(probe_duration_seconds{job="health"}[10m]) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Сервіс {{ $labels.service }} відповідає за {{ $value | printf \"%.1f\" }} с замість звичних часток секунди."
+          first_step: "Перевірте у Grafana, на дашборді «Сервіси і сервер», чи вистачає серверу процесора, памʼяті й диска."
+
+      - alert: DatabaseDown
+        expr: probe_success{job="database"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL не приймає підключень, тож не працює жоден наш сервіс."
+          first_step: "На сервері: docker compose logs --tail 50 postgres і df -h /."
+          runbook: postgres
+
+      - alert: SiteDown
+        expr: probe_success{job="sites"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Клієнти не можуть відкрити {{ $labels.instance }}."
+          first_step: "Відкрийте адресу самі: сервер не відповідає, чи браузер скаржиться на сертифікат?"
+          runbook: sites
+
+      # The desk reminds about a certificate a month ahead. This one means that nobody acted.
+      - alert: CertificateNotRenewed
+        expr: probe_ssl_earliest_cert_expiry{job="sites"} - time() < 5 * 86400
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Сертифікат {{ $labels.instance }} закінчується за {{ $value | humanizeDuration }}, а сервер ще віддає старий."
+          first_step: "Дізнайтеся у відповідального зі сторінки «Строки», чому сертифікат не поновився сам."
+          runbook: sites

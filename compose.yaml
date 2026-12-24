@@ -56,6 +56,7 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
+      KC_EVENT_METRICS_USER_ENABLED: "true"  # failed sign-ins, for an alert
       JAVA_OPTS_KC_HEAP: -Xms96m -Xmx448m
     ports: ["127.0.0.1:8401:8080"]
     mem_limit: 1100m
@@ -233,6 +234,99 @@ services:
       retries: 20
     networks: [backups]
 
+  # Its pages have no sign-in of their own, so anywhere else than here a proxy asks for one.
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+      - --web.external-url=http://localhost:8405
+    ports: ["127.0.0.1:8405:9090"]
+    volumes:
+      - ./stack/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    read_only: true
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [services, pages, watch]
+
+  alertmanager:
+    <<: *service
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    entrypoint: ["sh", "-c"]
+    # It reads its secrets from files only. These are in memory and gone with the container.
+    command:
+      - >-
+        umask 077 &&
+        printf '%s' "$${DESK_ALERT_TOKEN:?run scripts/make_env.py first}" > /run/desk/alert_token &&
+        printf '%s' "$${CHAT_ALERT_HOOK:?run stack/bootstrap.py first}" > /run/desk/chat_hook &&
+        exec alertmanager --config.file=/etc/alertmanager/alertmanager.yml
+        --storage.path=/alertmanager --web.external-url=http://localhost:8406
+        --cluster.listen-address=
+    environment:
+      DESK_ALERT_TOKEN: ${DESK_ALERT_TOKEN}
+      CHAT_ALERT_HOOK: ${CHAT_ALERT_HOOK:-}
+    ports: ["127.0.0.1:8406:9093"]
+    volumes:
+      - ./stack/alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    read_only: true
+    tmpfs: ["/run/desk:uid=65534,gid=65534,mode=0700"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [services, pages, watch]
+
+  # Asks the services whether they work, by the ways listed in its file and no others.
+  blackbox:
+    <<: *service
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    user: "65534:65534"
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./stack/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+      - ./stack/outside/authority/ca.pem:/etc/blackbox/ca.pem:ro
+    read_only: true
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9115/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [databases, services, pages, watch]
+
+  # The machine itself: its disk, memory and processors.
+  node-exporter:
+    <<: *service
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.filesystem
+      - --collector.loadavg
+      - --collector.meminfo
+      - --collector.vmstat
+    volumes: ["/:/host:ro"]
+    read_only: true
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9100/"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [watch]
+
   # What is outside a real company: its public sites and the registry of its domains.
   outside:
     <<: *service
@@ -396,10 +490,13 @@ volumes:
   grafana-data:
   openbao-data:
   backup-data:
+  prometheus-data:
+  alertmanager-data:
   runner-work:
 
-# Who can reach whom. The pages see the tables of the desk, the sign-in service and the envelopes.
-# They share no network with the other services, not even the one these reach PostgreSQL by.
+# Who can reach whom. The pages see the tables of the desk, the sign-in service, the envelopes and
+# the monitoring, which has to reach them. They share no network with the other services, not even
+# the one these reach PostgreSQL by.
 networks:
   databases:
   registers:

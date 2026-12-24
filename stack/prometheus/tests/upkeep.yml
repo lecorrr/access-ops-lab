@@ -1,0 +1,56 @@
+rule_files: [../rules/upkeep.yml]
+evaluation_interval: 1m
+tests:
+  - name: a duty that was missed
+    interval: 1m
+    input_series:
+      - series: 'accessops_control_overdue{control="backup",service="desk"}'
+        values: "0 1 0 1x10"
+      - series: 'accessops_control_overdue{control="people",service="desk"}'
+        values: "0x13"
+    alert_rule_test:
+      - { eval_time: 6m, alertname: ControlOverdue, exp_alerts: [] }
+      - eval_time: 9m
+        alertname: ControlOverdue
+        exp_alerts:
+          - exp_labels: { control: backup, service: desk, severity: warning }
+            exp_annotations:
+              summary: Регулярна перевірка backup не відбулася вчасно.
+              first_step: "Відкрийте «Перевірки»: там видно, чим закінчилася остання спроба. Запустіть ще раз."
+
+  - name: a bad copy belongs to the service that was copied
+    interval: 1m
+    input_series:
+      - series: 'accessops_backup_bad{exported_service="gitea",service="desk"}'
+        values: "0 1x20"
+      - series: 'accessops_backup_bad{exported_service="keycloak",service="desk"}'
+        values: "0x20"
+    alert_rule_test:
+      - { eval_time: 9m, alertname: BackupBad, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: BackupBad
+        exp_alerts:
+          - exp_labels: { exported_service: gitea, service: gitea, severity: warning }
+            exp_annotations:
+              summary: Свіжої придатної копії gitea немає.
+              first_step: "Відкрийте «Копії»: там написано, що не так. Запустіть копіювання ще раз."
+              runbook: backups
+
+  - name: a domain ends tomorrow and nobody renewed it
+    interval: 5m
+    input_series:
+      # Ends two days after the beginning of the test. The certificate has an alert of its own.
+      - series: 'accessops_deadline_timestamp_seconds{kind="domain",subject="dzvin.example",service="desk"}'
+        values: "172800x400"
+      - series: 'accessops_deadline_timestamp_seconds{kind="certificate",subject="www.dzvin.example",service="desk"}'
+        values: "172800x400"
+    alert_rule_test:
+      - { eval_time: 24h, alertname: NotRenewed, exp_alerts: [] }
+      - eval_time: 25h
+        alertname: NotRenewed
+        exp_alerts:
+          - exp_labels: { kind: domain, subject: dzvin.example, service: desk, severity: critical }
+            exp_annotations:
+              summary: «dzvin.example» закінчується менш ніж за добу, і цього ще не продовжено.
+              first_step: "Зателефонуйте відповідальному зі сторінки «Строки». Не відповідає: заступникові."
+              runbook: renewals

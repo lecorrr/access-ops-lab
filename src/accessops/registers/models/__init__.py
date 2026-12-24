@@ -28,13 +28,14 @@ from accessops.registers.models.upkeep import (
     SeatCount,
     SentReminder,
 )
-from accessops.registers.models.watch import Incident, IncidentNote
+from accessops.registers.models.watch import Beat, Incident, IncidentNote
 
 __all__ = [
     "AccessRequest",
     "AccessStep",
     "Approval",
     "BackupState",
+    "Beat",
     "ControlRun",
     "ControlRunOutcome",
     "Deadline",

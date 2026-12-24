@@ -76,3 +76,13 @@ class IncidentNote(models.Model):
         db_table = "incident_notes"
         ordering = ("at", "id")
         constraints = [filled("incident_notes", "text")]
+
+
+class Beat(models.Model):
+    """When something that speaks up regularly was last heard, or when we began to listen."""
+
+    name = models.TextField(primary_key=True)
+    heard_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "beats"

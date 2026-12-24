@@ -1,0 +1,84 @@
+rule_files: [../rules/services.yml]
+evaluation_interval: 1m
+tests:
+  - name: a restart is no outage, two minutes of silence are
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="health",service="gitea"}'
+        values: "1 0 1 0 0 0 0"
+      - series: 'probe_success{job="health",service="grafana"}'
+        values: "1x6"
+    alert_rule_test:
+      - { eval_time: 1m, alertname: ServiceDown, exp_alerts: [] }
+      - { eval_time: 4m, alertname: ServiceDown, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { job: health, service: gitea, severity: critical }
+            exp_annotations:
+              summary: Сервіс gitea не відповідає.
+              first_step: "На сервері: docker compose ps gitea, далі docker compose logs --tail 50 gitea."
+
+  - name: one slow answer is nothing, ten minutes of them are
+    interval: 1m
+    input_series:
+      - series: 'probe_duration_seconds{job="health",service="gitea"}'
+        values: "0.1x10 4 0.1x10 2.5x20"
+    alert_rule_test:
+      - { eval_time: 12m, alertname: ServiceSlow, exp_alerts: [] }
+      - eval_time: 40m
+        alertname: ServiceSlow
+        exp_alerts:
+          - exp_labels: { job: health, service: gitea, severity: warning }
+            exp_annotations:
+              summary: Сервіс gitea відповідає за 2.5 с замість звичних часток секунди.
+              first_step: Перевірте у Grafana, на дашборді «Сервіси і сервер», чи вистачає серверу процесора, памʼяті й диска.
+
+  - name: the database
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="database",instance="postgres:5432"}'
+        values: "1 1 0 0 0"
+    alert_rule_test:
+      - { eval_time: 2m, alertname: DatabaseDown, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: { job: database, instance: "postgres:5432", severity: critical }
+            exp_annotations:
+              summary: PostgreSQL не приймає підключень, тож не працює жоден наш сервіс.
+              first_step: "На сервері: docker compose logs --tail 50 postgres і df -h /."
+              runbook: postgres
+
+  - name: a public site
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="sites",instance="https://www.dzvin.example:8443/"}'
+        values: "1 0 0 0"
+    alert_rule_test:
+      - { eval_time: 2m, alertname: SiteDown, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: SiteDown
+        exp_alerts:
+          - exp_labels: { job: sites, instance: "https://www.dzvin.example:8443/", severity: critical }
+            exp_annotations:
+              summary: Клієнти не можуть відкрити https://www.dzvin.example:8443/.
+              first_step: "Відкрийте адресу самі: сервер не відповідає, чи браузер скаржиться на сертифікат?"
+              runbook: sites
+
+  - name: a certificate is worth an alert when five days are left
+    interval: 5m
+    input_series:
+      # Ends six days after the beginning of the test.
+      - series: 'probe_ssl_earliest_cert_expiry{job="sites",instance="https://api.dzvin.example:8443/"}'
+        values: "518400x432"
+    alert_rule_test:
+      - { eval_time: 23h, alertname: CertificateNotRenewed, exp_alerts: [] }
+      - eval_time: 36h
+        alertname: CertificateNotRenewed
+        exp_alerts:
+          - exp_labels: { job: sites, instance: "https://api.dzvin.example:8443/", severity: warning }
+            exp_annotations:
+              summary: Сертифікат https://api.dzvin.example:8443/ закінчується за 4d 12h 0m 0s, а сервер ще віддає старий.
+              first_step: Дізнайтеся у відповідального зі сторінки «Строки», чому сертифікат не поновився сам.
+              runbook: sites

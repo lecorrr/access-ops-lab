@@ -1,0 +1,95 @@
+rule_files: [../rules/monitoring.yml]
+evaluation_interval: 1m
+tests:
+  - name: the watchdog always barks
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: { service: monitoring, severity: info }
+            exp_annotations:
+              summary: Моніторинг працює.
+              first_step: "Нічого: це сповіщення спрацьовує завжди, і насторожити має його відсутність."
+
+  - name: a target that gives no numbers; the runner has an alert of its own
+    interval: 1m
+    input_series:
+      - series: 'up{job="services",instance="gitea:3000",service="gitea"}'
+        values: "1 0 1 0x10"
+      - series: 'up{job="runner",instance="runner:9102",service="desk"}'
+        values: "0x12"
+    alert_rule_test:
+      - { eval_time: 5m, alertname: TargetDown, exp_alerts: [] }
+      - eval_time: 9m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: { job: services, instance: "gitea:3000", service: gitea, severity: warning }
+            exp_annotations:
+              summary: "Prometheus не отримує вимірів з gitea:3000: про поломки там не дізнаємося."
+              first_step: "Відкрийте http://localhost:8405/targets: там написано, чим закінчилася спроба."
+              runbook: monitoring
+
+  - name: alerts that reach nobody
+    interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{integration="webhook",reason="other",service="monitoring"}'
+        values: "0x5 1+1x10"
+    alert_rule_test:
+      - { eval_time: 5m, alertname: AlertsNotDelivered, exp_alerts: [] }
+      - eval_time: 13m
+        alertname: AlertsNotDelivered
+        exp_alerts:
+          - exp_labels: { integration: webhook, service: monitoring, severity: warning }
+            exp_annotations:
+              summary: Alertmanager не може доставити сповіщення через webhook.
+              first_step: "На сервері: docker compose logs --tail 50 alertmanager."
+
+  - name: settings that were refused
+    interval: 1m
+    input_series:
+      - series: 'prometheus_config_last_reload_successful{instance="localhost:9090",service="monitoring"}'
+        values: "1 0x10"
+      - series: 'alertmanager_config_last_reload_successful{instance="alertmanager:9093",service="monitoring"}'
+        values: "1x11"
+    alert_rule_test:
+      - { eval_time: 4m, alertname: ConfigurationRefused, exp_alerts: [] }
+      - eval_time: 8m
+        alertname: ConfigurationRefused
+        exp_alerts:
+          - exp_labels: { instance: "localhost:9090", service: monitoring, severity: warning }
+            exp_annotations:
+              summary: Моніторинг не прийняв нових налаштувань і працює зі старими.
+              first_step: "На компʼютері: make check-stack покаже рядок із помилкою."
+
+  - name: rules that cannot be evaluated
+    interval: 1m
+    input_series:
+      - series: 'prometheus_rule_evaluation_failures_total{rule_group="/etc/prometheus/rules/desk.yml;desk",service="monitoring"}'
+        values: "0x5 1+1x10"
+    alert_rule_test:
+      - { eval_time: 5m, alertname: RulesFail, exp_alerts: [] }
+      - eval_time: 13m
+        alertname: RulesFail
+        exp_alerts:
+          - exp_labels: { rule_group: "/etc/prometheus/rules/desk.yml;desk", service: monitoring, severity: warning }
+            exp_annotations:
+              summary: "Правила сповіщень не обчислюються: /etc/prometheus/rules/desk.yml;desk."
+              first_step: "На сервері: docker compose logs --tail 50 prometheus."
+
+  - name: a few wrong passwords a minute are people, many are not
+    interval: 1m
+    input_series:
+      - series: 'keycloak_user_events_total{event="login",error="invalid_user_credentials",service="keycloak"}'
+        values: "0+1x15 15+8x15"
+      - series: 'keycloak_user_events_total{event="login",error="",service="keycloak"}'
+        values: "0+50x30"
+    alert_rule_test:
+      - { eval_time: 15m, alertname: ManyFailedSignIns, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: ManyFailedSignIns
+        exp_alerts:
+          - exp_labels: { service: keycloak, severity: warning }
+            exp_annotations:
+              summary: За десять хвилин 80 невдалих спроб увійти.
+              first_step: "У Keycloak, розділ «Події»: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."

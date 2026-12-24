@@ -7,6 +7,7 @@ with accounts of its own, whose passwords only OpenBao has and which the desk it
     uv run stack/bootstrap.py
 """
 
+import os
 import secrets
 import subprocess
 import sys
@@ -23,6 +24,7 @@ from accessops.connectors.openbao import BaoSecrets, OpenBao
 from accessops.ports import NotThere
 
 ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = ROOT / ".env"
 KEYCLOAK = "http://localhost:8401"
 GITEA = "http://localhost:8402"
 MATTERMOST = "http://localhost:8403"
@@ -37,8 +39,19 @@ CONNECTOR_ROLES = {"manage-users", "view-users", "query-groups", "view-events"}
 
 
 def read_env() -> dict[str, str]:
-    lines = (ROOT / ".env").read_text().splitlines()
+    lines = ENV_FILE.read_text().splitlines()
     return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+
+
+def remember(name: str, value: str) -> None:
+    """Add to .env what only a running service can make up. The file is replaced in one step."""
+    kept = [line for line in ENV_FILE.read_text().splitlines() if not line.startswith(f"{name}=")]
+    fresh = ENV_FILE.with_name(".env.new")
+    fresh.unlink(missing_ok=True)
+    descriptor = os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w") as env:
+        env.write("\n".join([*kept, f"{name}={value}"]) + "\n")
+    fresh.replace(ENV_FILE)
 
 
 def compose(*arguments: str, text: str = "") -> str:
@@ -277,6 +290,25 @@ def mattermost(env: dict[str, str], kept: BaoSecrets) -> None:
     good(http.post("/users/logout"))
 
 
+def alert_hook(env: dict[str, str], kept: BaoSecrets) -> None:
+    """A way into the channel for the monitoring alone, for when the desk is what broke."""
+    token = stored(kept, "ops/services/mattermost")
+    http = client(f"{MATTERMOST}/api/v4", headers={"Authorization": f"Bearer {token}"})
+    team_id = good(http.get(f"/teams/name/{TEAM}")).json()["id"]
+    hooks = good(http.get("/hooks/incoming", params={"team_id": team_id, "per_page": 200})).json()
+    hook = next((one for one in hooks if one["display_name"] == "Alertmanager"), None)
+    if hook is None:
+        channel = good(http.get(f"/teams/{team_id}/channels/name/it-desk")).json()
+        body = {
+            "channel_id": channel["id"], "channel_locked": True, "display_name": "Alertmanager",
+            "description": "Сповіщення про саму службу доступів",
+        }  # fmt: skip
+        hook = good(http.post("/hooks/incoming", json=body)).json()
+    address = f"http://mattermost:8065/hooks/{hook['id']}"
+    if env.get("CHAT_ALERT_HOOK") != address:
+        remember("CHAT_ALERT_HOOK", address)
+
+
 def backup_role(env: dict[str, str], kept: BaoSecrets) -> None:
     path = "ops/databases/backup"
     if stored(kept, path):
@@ -293,6 +325,7 @@ STEPS: dict[str, Callable[[dict[str, str], BaoSecrets], None]] = {
     "Gitea": gitea,
     "Grafana": grafana,
     "Mattermost": mattermost,
+    "Alertmanager": alert_hook,
     "PostgreSQL": backup_role,
 }
 

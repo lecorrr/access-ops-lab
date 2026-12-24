@@ -1,0 +1,58 @@
+# The machine all of it runs on.
+groups:
+  - name: server
+    rules:
+      # The disks that the services write to, each once, however many places it is mounted at.
+      - record: disk:free:ratio
+        expr: >-
+          min by (instance, device) (
+            node_filesystem_avail_bytes{mountpoint=~"/|/var|/var/lib/docker"}
+            / node_filesystem_size_bytes
+          )
+
+      - alert: DiskAlmostFull
+        expr: disk:free:ratio < 0.10
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "На диску {{ $labels.device }} лишилося {{ $value | humanizePercentage }} місця."
+          first_step: "На сервері: docker system df, далі du -xh --max-depth=2 / | sort -h | tail."
+          runbook: server
+
+      - alert: DiskFillsSoon
+        # Three hours of measurements at least: after a start, everything seems to grow fast.
+        expr: >-
+          predict_linear(disk:free:ratio[6h], 24 * 3600) < 0
+          and disk:free:ratio < 0.40 and disk:free:ratio offset 3h
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "За такого темпу диск {{ $labels.device }} заповниться менш ніж за добу."
+          first_step: "На сервері: docker system df. Знайдіть, що росте, поки місце ще є."
+          runbook: server
+
+      - alert: MemoryShort
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.08
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "На сервері вільно лише {{ $value | humanizePercentage }} памʼяті."
+          first_step: "На сервері: docker stats --no-stream. Хто зайняв більше, ніж учора?"
+          runbook: server
+
+      - alert: ProcessKilled
+        expr: increase(node_vmstat_oom_kill[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Серверу або контейнеру забракло памʼяті, і система зупинила процес."
+          first_step: "На сервері: docker compose ps покаже, хто щойно перезапустився."
+          runbook: server
+
+      - alert: ProcessorBusy
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[10m])) > 0.9
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Процесор сервера зайнятий на {{ $value | humanizePercentage }} вже пів години."
+          first_step: "На сервері: docker stats --no-stream. Чи це не копіювання й не відновлення?"
+          runbook: server
