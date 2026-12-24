@@ -110,6 +110,8 @@ branch = true
 source = ["accessops"]
 omit = ["*/migrations/*"]
 concurrency = ["thread"]
+parallel = true
+patch = ["subprocess"]  # the tests run in several processes
 
 [tool.coverage.report]
 show_missing = true

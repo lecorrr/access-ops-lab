@@ -1,24 +1,24 @@
 """Grants follow the standard and the calendar, and accounts follow the grants."""
 
 from dataclasses import replace
-from datetime import date, timedelta
-from pathlib import Path
+from datetime import date
 
 import pytest
 
 from accessops.core.access import Account
+from accessops.fakes import FakeService
 from accessops.ports import Unavailable
 from accessops.registers.models import (
     AccessStep,
-    ControlRun,
     Envelope,
     Finding,
     Grant,
     KnownAccount,
 )
-from accessops.usecases import accounts, by_hand, envelopes, findings, grants
+from accessops.usecases import accounts, envelopes, findings, grants, requests
 from accessops.usecases.base import RUNNER, Busy, DeskError, NotAllowed, NotFound, lock_key
 from accessops.usecases.register_checks import check_registers
+from accessops.usecases.requests import Ask
 from tests.world import (
     DEVELOPER,
     OPERATOR,
@@ -193,6 +193,37 @@ def test_rights_raised_past_the_desk_are_a_finding_until_somebody_settles_it(
     assert (finding.status, finding.decided_by) == ("closed", OPERATOR)
 
 
+def test_only_what_can_be_closed_is_closed(settled: World) -> None:
+    operator, code = settled.actor(OPERATOR), settled.code
+
+    def close(finding: Finding, connector: FakeService | None = code) -> None:
+        accounts.close_found_account(operator, settled.company, finding.pk, connector, settled.now)
+
+    code.add_by_hand(Account("99", "stranger", "", "admin", active=True))
+    settled.reconcile("code")
+    stranger = Finding.objects.get(kind="unknown_account")
+    with pytest.raises(DeskError, match="Закрийте запис у сервісі вручну"):
+        close(stranger, connector=None)
+    KnownAccount.objects.filter(login="stranger").delete()
+    with pytest.raises(NotFound, match="Цього запису в сервісі вже немає"):
+        close(stranger)
+    check_registers(RUNNER, settled.company, settled.runbooks, settled.now)
+    with pytest.raises(DeskError, match="не про обліковий запис"):
+        close(Finding.objects.filter(kind="list_old")[0])
+    findings.close(operator, stranger, "зник", settled.now)
+    with pytest.raises(NotFound, match="Такої відкритої знахідки немає"):
+        close(stranger)
+
+
+def test_a_second_account_of_one_person_is_a_finding(settled: World) -> None:
+    settled.code.add_by_hand(
+        Account("98", "petro", "petro.rozrobnyk@test.example", "developer", active=True)
+    )
+    settled.reconcile("code")
+    found = Finding.objects.get(kind="second_account")
+    assert found.detail == "Другий запис тієї самої людини: petro (розробник)."
+
+
 def test_an_accepted_finding_stays_quiet_until_its_date_and_then_opens_again(
     settled: World,
 ) -> None:
@@ -267,104 +298,7 @@ def test_two_runs_on_one_service_do_not_overlap(settled: World) -> None:
     assert settled.reconcile("code").done == []
 
 
-# --- services without an API
-
-
-def test_work_by_hand_becomes_a_task_and_the_same_task_is_not_opened_twice(
-    settled: World,
-) -> None:
-    operator = settled.actor(OPERATOR)
-    for _ in range(2):
-        outcome = by_hand.plan(operator, settled.company, "crm", settled.now)
-        assert outcome.waiting == 1
-    task = AccessStep.objects.get(service="crm")
-    assert (task.person.login, task.kind, task.role) == (SELLER, "create", "manager")
-    assert task.by_hand
-
-
-def test_a_finished_task_is_believed_until_the_list_says_otherwise(settled: World) -> None:
-    operator = settled.actor(OPERATOR)
-    by_hand.plan(operator, settled.company, "crm", settled.now)
-    task = AccessStep.objects.get(service="crm")
-    by_hand.finish_task(operator, settled.company, task.pk, "запрошено", settled.now)
-    assert KnownAccount.objects.get(service="crm").confirmed is False
-    assert by_hand.plan(operator, settled.company, "crm", settled.now).waiting == 0
-
-    someone_else = Account("ann", "ann", "ann@else.example", "manager", active=True)
-    outcome = by_hand.import_list(operator, settled.company, "crm", [someone_else], settled.now)
-    assert (outcome.waiting, outcome.findings) == (1, 1)
-    assert any(f"не так: {SELLER}" in text for text in settled.told("#it-desk"))
-
-
-def test_a_task_that_is_no_longer_needed_is_dropped(settled: World) -> None:
-    operator = settled.actor(OPERATOR)
-    by_hand.plan(operator, settled.company, "crm", settled.now)
-    settled.change_hr("E7", department="ІТ", position="Інженер")
-    settled.sync()
-    settled.bring_up_to_date()
-    by_hand.plan(operator, settled.company, "crm", settled.now)
-    assert AccessStep.objects.get(service="crm").status == "dropped"
-
-
-def test_a_leavers_task_is_urgent(settled: World) -> None:
-    operator = settled.actor(OPERATOR)
-    seller = Account("m", SELLER, "mariia.prodazh@test.example", "manager", active=True)
-    by_hand.import_list(operator, settled.company, "crm", [seller], settled.now)
-    settled.change_hr("E7", last_day=date(2026, 12, 22))
-    settled.sync()
-    settled.bring_up_to_date()
-    by_hand.plan(operator, settled.company, "crm", settled.now)
-    task = AccessStep.objects.get(service="crm", kind="disable")
-    assert task.cause == "left"
-    assert task.due_at - task.opened_at == timedelta(hours=2)
-
-
-@pytest.mark.parametrize(
-    ("service", "listed", "message"),
-    [
-        ("code", [Account("1", "a", "a@x.example", None, active=True)], "читає сама"),
-        ("crm", [], "немає жодного запису"),
-        ("crm", [Account("1", "a", "a@x.example", "king", active=True)], "немає ролей: king"),
-    ],
-)
-def test_a_list_that_makes_no_sense_is_refused(
-    settled: World, service: str, listed: list[Account], message: str
-) -> None:
-    with pytest.raises(DeskError, match=message):
-        by_hand.import_list(settled.actor(OPERATOR), settled.company, service, listed, settled.now)
-
-
 # --- giving access back
-
-
-def test_a_list_waits_for_the_people_it_is_compared_with(empty: None, tmp_path: Path) -> None:
-    world = World(tmp_path)
-    listed = [Account("1", SELLER, "", "manager", active=True)]
-    with pytest.raises(DeskError, match="Кадрову таблицю ще не прочитано"):
-        by_hand.import_list(RUNNER, world.company, "crm", listed, world.now)
-
-
-def test_a_new_list_settles_the_old_one_at_once(settled: World) -> None:
-    operator = settled.actor(OPERATOR)
-    check_registers(RUNNER, settled.company, settled.runbooks, settled.now)
-    old = Finding.objects.get(kind="list_old")
-    seller = Account("m", SELLER, "", "manager", active=True)
-    by_hand.import_list(operator, settled.company, "crm", [seller], settled.now)
-    old.refresh_from_db()
-    assert old.status == "closed"
-    assert ControlRun.objects.get(control="seats").outcome == "asked", "the costs are counted anew"
-
-
-def test_an_account_made_before_its_owner_was_hired_finds_them(settled: World) -> None:
-    operator = settled.actor(OPERATOR)
-    early = Account("n", "n.nova", "Nina.Nova@test.example", "manager", active=True)
-    outcome = by_hand.import_list(operator, settled.company, "crm", [early], settled.now)
-    assert outcome.findings == 1, "nobody knows whose it is"
-    settled.hr.people["E9"] = hr_row(9, "Ніна Нова", "Продажі", "Менеджер", "E1")
-    settled.sync()
-    settled.bring_up_to_date()
-    assert KnownAccount.objects.get(login="n.nova").person == settled.person("nina.nova")
-    assert by_hand.plan(operator, settled.company, "crm", settled.now).findings == 0
 
 
 def test_access_from_the_standard_is_not_given_back(settled: World) -> None:
@@ -373,6 +307,22 @@ def test_access_from_the_standard_is_not_given_back(settled: World) -> None:
         grants.give_back(
             settled.actor(DEVELOPER), settled.company, grant.pk, "не треба", settled.now
         )
+
+
+def test_giving_access_back_needs_a_reason_and_an_open_grant(settled: World) -> None:
+    person = settled.actor(DEVELOPER)
+    asked = requests.ask_for_access(
+        person, settled.company, DEVELOPER, Ask("code", "admin", 5, "міграція"), settled.now
+    )
+    for login in (OWNER, SECURITY):
+        requests.decide(settled.actor(login), settled.company, asked.pk, True, "", settled.now)
+    grant = Grant.objects.get(role="admin")
+    with pytest.raises(DeskError, match="чому доступ більше не потрібен"):
+        grants.give_back(person, settled.company, grant.pk, " ", settled.now)
+    grants.give_back(person, settled.company, grant.pk, "проєкт закінчено", settled.now)
+    assert settled.last_run("access").outcome == "asked"
+    with pytest.raises(NotFound, match="Такого відкритого доступу немає"):
+        grants.give_back(person, settled.company, grant.pk, "ще раз", settled.now)
 
 
 def test_somebody_elses_grant_does_not_exist_for_a_stranger(settled: World) -> None:

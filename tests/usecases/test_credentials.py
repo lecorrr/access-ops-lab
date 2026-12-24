@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from accessops.fakes import FakePassword, FakeSecrets, FakeTokens
-from accessops.ports import OutsideError, Refused
+from accessops.ports import IssuedToken, OutsideError, Refused
 from accessops.registers.models import Finding, Rotation
 from accessops.usecases import credentials, requests
 from accessops.usecases.base import DeskError, NotAllowed, NotFound
@@ -97,7 +97,45 @@ def test_an_old_password_that_still_works_is_a_failure(store: Dying) -> None:
         credentials.replace_password(store, PATH, Forgiving("old"))
 
 
+def test_a_new_password_that_does_not_work_is_a_failure_and_the_old_one_stays(
+    store: Dying,
+) -> None:
+    class Deaf(FakePassword):
+        def change(self, current: str, new: str) -> None:
+            """Says yes and does nothing."""
+
+    with pytest.raises(OutsideError, match="the new password is not accepted"):
+        credentials.replace_password(store, PATH, Deaf("old"))
+    assert store.read(PATH).values["current"] == "old"
+
+
 # --- a token that the service makes up
+
+
+def test_a_stored_token_that_is_not_accepted_is_not_a_reason_to_guess(store: Dying) -> None:
+    with pytest.raises(Refused, match="the stored token is not accepted"):
+        credentials.replace_token(store, PATH, FakeTokens("another"), "rotation 1")
+
+
+def test_a_new_token_that_does_not_work_does_not_replace_the_old_one(store: Dying) -> None:
+    class Broken(FakeTokens):
+        def issue(self, current: str, label: str) -> IssuedToken:
+            return IssuedToken("token-2", "never valid")
+
+    issuer = Broken("old")
+    with pytest.raises(OutsideError, match="the new token is not accepted"):
+        credentials.replace_token(store, PATH, issuer, "rotation 1")
+    assert store.read(PATH).values["current"] == "old"
+    assert issuer.works("old")
+
+
+def test_an_old_token_that_still_works_is_a_failure(store: Dying) -> None:
+    class Forgetful(FakeTokens):
+        def revoke_others(self, current: str, keep: str) -> int:
+            return 0
+
+    with pytest.raises(OutsideError, match="the old token still works"):
+        credentials.replace_token(store, PATH, Forgetful("old"), "rotation 1")
 
 
 def test_a_replaced_token_is_the_only_one_left(store: Dying) -> None:
@@ -151,6 +189,15 @@ def test_a_failed_rotation_says_why_and_whom_it_concerns(settled: World) -> None
     assert rotation.status == "failed"
     assert "is not accepted" in rotation.detail
     assert any("Не вдалося змінити «Пароль desk у коді»" in text for text in settled.told(OWNER))
+
+
+def test_a_rotation_that_failed_shows_in_the_weekly_run(world: World) -> None:
+    world.code_password.password = "changed by hand"
+    world.run_due()
+    run = world.last_run("rotation")
+    assert (run.outcome, run.summary) == ("failed", "змінено: 1, не вдалося: 1")
+    assert run.evidence["rotated"] == ["chat-desk"]
+    assert "is not accepted" in run.evidence["failed"][0]
 
 
 def test_a_rotation_that_died_does_not_block_the_next(settled: World) -> None:

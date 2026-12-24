@@ -202,6 +202,32 @@ def test_open_rows_that_lead_nowhere_are_named(settled: World) -> None:
     assert dangling(smaller) == ["доступ веде до code:developer, якого немає в реєстрі"]
 
 
+def test_open_work_on_what_the_register_no_longer_knows_is_named(settled: World) -> None:
+    from accessops.registers.models import AccessStep, Incident, Rotation
+    from accessops.usecases.register_checks import dangling
+
+    AccessStep.objects.create(
+        person=settled.person(DEVELOPER), service="gone", kind="create", role="x",
+        cause="granted", by_hand=True, status="open", opened_at=settled.now,
+        due_at=settled.now + timedelta(days=1),
+    )  # fmt: skip
+    incident = Incident.objects.create(
+        fingerprint="f", alert="Old", severity="warning", service="gone", summary="старий",
+        opened_at=settled.now, respond_by=settled.now,
+    )  # fmt: skip
+    Rotation.objects.create(
+        credential="gone-desk", reason="too_old", status="running",
+        started_at=settled.now, done_by="runner",
+    )  # fmt: skip
+    ControlRun.objects.create(control="gone", started_at=settled.now, started_by="runner")
+    assert set(dangling(settled.company)) == {
+        "завдання веде до gone, якого немає в реєстрі",
+        "зміна пароля gone-desk триває, а в реєстрі його немає",
+        f"інцидент №{incident.pk} веде до gone, якого вже немає",
+        "перевірка gone триває, а в реєстрі її немає",
+    }
+
+
 # --- messages
 
 

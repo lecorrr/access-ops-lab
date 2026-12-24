@@ -154,6 +154,23 @@ def test_a_refusal_is_explained_and_final(settled: World) -> None:
     assert not Grant.objects.filter(role="admin").exists()
 
 
+def test_nothing_is_decided_about_somebody_who_has_left(settled: World) -> None:
+    request = ask(settled, DEVELOPER, DEVELOPER, ADMIN)
+    settled.change_hr("E5", last_day=settled.now.date() - timedelta(days=1))
+    settled.sync()
+    with pytest.raises(DeskError, match="більше не працює"):
+        decide(settled, OWNER, request)
+    with pytest.raises(DeskError, match="більше не працює"):
+        ask(settled, OWNER, DEVELOPER, ADMIN)
+
+
+def test_a_request_that_is_decided_cannot_be_withdrawn(settled: World) -> None:
+    request = ask(settled, DEVELOPER, DEVELOPER, ADMIN)
+    decide(settled, OWNER, request, agreed=False, comment="ні")
+    with pytest.raises(DeskError, match="вже є рішення"):
+        requests.withdraw(settled.actor(DEVELOPER), request.pk, settled.now)
+
+
 def test_a_strangers_request_cannot_be_withdrawn(settled: World) -> None:
     request = ask(settled, DEVELOPER, DEVELOPER, ADMIN)
     with pytest.raises(NotFound):

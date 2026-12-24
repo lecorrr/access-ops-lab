@@ -18,3 +18,5 @@ stack/hr/people.csv
 stack/hr/people.csv.new
 stack/day.json
 stack/saas/
+.env.new.*
+.requirements.audit

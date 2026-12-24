@@ -1,0 +1,130 @@
+.DEFAULT_GOAL := help
+.PHONY: help install format check test test-db docs env build up down logs clean day who \
+	check-stack test-stack audit deploy rollback
+
+# A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and
+# pytest plugins ahead of the virtual environment's.
+unexport PYTHONPATH
+
+COMPOSE = docker compose
+# What the bootstrap has to find running before the desk itself can start.
+SERVICES = postgres keycloak gitea mattermost grafana openbao backup-server scratch-db outside
+PAGE = docs/uk/register.md
+VERSION ?= $(shell git describe --tags --always --dirty)
+WHO ?= artur.zinchenko
+
+help:
+	@echo "The lab (needs Docker and uv; about 4 GB of memory):"
+	@echo "  up           build and start everything, and give the desk its accounts in the services"
+	@echo "  day          play one working day through the pages; about six minutes"
+	@echo "  who          how to sign in as somebody from that day: make who WHO=roman.bondar"
+	@echo "  logs         follow the logs of the desk"
+	@echo "  down         stop everything; the data stays"
+	@echo "  clean        stop everything and delete the data, the secrets and the images"
+	@echo "Another version of the desk in the running lab:"
+	@echo "  build        images tagged with VERSION, by default the current commit"
+	@echo "  deploy       copy the database, migrate, replace, and go back by itself if that fails"
+	@echo "  rollback     the version before this one"
+	@echo "Checks:"
+	@echo "  check        format, lint, import rules, types, migrations, tests, coverage, documents"
+	@echo "  test         only the tests"
+	@echo "  check-stack  every configuration file, read by the program it is for; alert tests"
+	@echo "  test-stack   the promises of the connectors, against the services of the running lab"
+	@echo "  audit        known holes in the dependencies"
+	@echo "  format       format and fix what can be fixed"
+	@echo "  docs         write $(PAGE) from company/"
+
+install:
+	uv sync --locked
+
+format:
+	uv run ruff format .
+	uv run ruff check --fix .
+
+check: test-db
+	uv run ruff format --check .
+	uv run ruff check .
+	uv run lint-imports
+	uv run mypy
+	DJANGO_SETTINGS_MODULE=tests.settings uv run python -m django makemigrations --check --dry-run
+	uv run coverage run -m pytest
+	uv run coverage report
+	DESK_COMPANY_DIR=company DESK_RUNBOOKS_DIR=docs/uk/runbooks \
+		DJANGO_SETTINGS_MODULE=tests.settings uv run accessops check
+	DJANGO_SETTINGS_MODULE=tests.settings uv run accessops docs $(PAGE) --check
+
+test: test-db
+	uv run pytest --numprocesses auto
+
+# The tests want a real PostgreSQL. In the pipeline it is there already.
+test-db:
+ifndef CI
+	@$(COMPOSE) --file tests/compose.yaml up --detach --wait --quiet-pull
+endif
+
+docs:
+	@DESK_COMPANY_DIR=company DJANGO_SETTINGS_MODULE=tests.settings uv run accessops docs $(PAGE)
+
+audit:
+	uv export --locked --quiet --no-emit-project --all-groups --output-file .requirements.audit
+	uv run pip-audit --requirement .requirements.audit --disable-pip --require-hashes --strict
+	@rm .requirements.audit
+
+env:
+	@uv run scripts/make_env.py
+	@uv run scripts/make_certificates.py
+	@test -f stack/hr/people.csv || cp stack/hr/seed.csv stack/hr/people.csv
+
+build: env
+	DESK_VERSION=$(VERSION) $(COMPOSE) build web runner
+
+up: env
+	$(COMPOSE) build
+	$(COMPOSE) up --detach --wait $(SERVICES)
+	uv run stack/bootstrap.py
+	$(COMPOSE) up --detach --wait
+	uv run stack/saas.py
+	@echo
+	@echo "http://localhost:8400  the desk. Next: make day, or a first password for yourself:"
+	@echo "docker compose exec web accessops hand-over lesia.marchenko"
+
+down:
+	$(COMPOSE) --profile tests down
+
+logs:
+	$(COMPOSE) logs --follow --tail 100 web runner
+
+clean:
+	$(COMPOSE) --profile tests down --volumes --remove-orphans --rmi local
+	$(COMPOSE) --file tests/compose.yaml down --volumes
+	rm -rf stack/outside stack/saas stack/hr/people.csv stack/day.json .env
+
+day:
+	@uv run --env-file .env python -m tests.day
+
+who:
+	@uv run python -m tests.day --who $(WHO)
+
+check-stack: env
+	$(COMPOSE) --profile tests config --quiet
+	docker build --check --quiet .
+	$(COMPOSE) run --rm --no-deps -T --entrypoint promtool prometheus \
+		check config /etc/prometheus/prometheus.yml
+	$(COMPOSE) run --rm --no-deps -T --entrypoint sh prometheus \
+		-c 'promtool test rules /etc/prometheus/tests/*.yml'
+	$(COMPOSE) run --rm --no-deps -T --entrypoint amtool alertmanager \
+		check-config /etc/alertmanager/alertmanager.yml
+	$(COMPOSE) run --rm --no-deps -T blackbox \
+		--config.file=/etc/blackbox/blackbox.yml --config.check
+	$(COMPOSE) run --rm --no-deps -T outside \
+		caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+test-stack:
+	$(COMPOSE) --profile tests build stack-tests
+	$(COMPOSE) --profile tests run --rm -T stack-tests
+
+deploy: build
+	scripts/deploy.sh $(VERSION)
+
+rollback:
+	scripts/deploy.sh --back

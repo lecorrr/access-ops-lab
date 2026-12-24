@@ -5,14 +5,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from accessops.registers.models import (
+    Finding,
     Grant,
     JournalEntry,
+    Person,
     Review,
     ReviewItem,
     StandardException,
 )
 from accessops.usecases import reviews
 from accessops.usecases.base import DeskError, NotAllowed, NotFound
+from accessops.usecases.register_checks import check_registers
 from tests.world import DEPUTY, DEVELOPER, OPERATOR, OWNER, SECURITY, World
 
 
@@ -96,6 +99,25 @@ def test_a_review_is_late_after_ten_working_days(settled: World, code_review: Re
     assert code_review.due_at == datetime(2027, 1, 6, 16, 0, tzinfo=UTC)
     assert reviews.late_reviews(code_review.due_at) == []
     assert code_review in reviews.late_reviews(code_review.due_at + timedelta(minutes=1))
+
+
+def test_a_late_review_is_a_finding_that_both_reviewers_hear_about(
+    settled: World, code_review: Review
+) -> None:
+    after = code_review.due_at + timedelta(minutes=1)
+    check_registers(settled.actor(OPERATOR), settled.company, settled.runbooks, after)
+    found = Finding.objects.get(kind="review_late", service="code")
+    assert found.subject == code_review.period
+    for login in (OWNER, DEPUTY):
+        assert any("прострочено" in text for text in settled.told(login))
+
+
+def test_a_review_needs_reviewers_who_work_here(settled: World) -> None:
+    settled.change_hr("E2", last_day=settled.now.date() - timedelta(days=1))
+    settled.sync()
+    Person.objects.filter(login=DEPUTY).update(login="renamed")
+    with pytest.raises(DeskError, match="немає серед людей"):
+        reviews.open_reviews(settled.actor(OPERATOR), settled.company, settled.now)
 
 
 def test_access_that_ran_out_during_the_review_needs_no_second_closing(

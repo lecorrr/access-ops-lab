@@ -43,7 +43,51 @@ def status(client: Client, name: str, *args: object) -> int:
     return client.get(reverse(name, args=args)).status_code
 
 
+NOWHERE = {
+    "ask": ("nope",),
+    "control": ("nope",),
+    "ask-control": ("nope",),
+    "runbook": ("nope",),
+    "service": ("nope",),
+    "person": ("nobody.here",),
+    "request": (999_999,),
+    "wish": (999_999,),
+    "incident": (999_999,),
+    "take-incident": (999_999,),
+    "review": (999_999,),
+    "decide": (999_999,),
+    "withdraw": (999_999,),
+    "accept-finding": (999_999,),
+    "close-access": (999_999,),
+    "finish-task": (999_999,),
+    "give-back": (999_999,),
+    "open-envelope": (999_999,),
+    "rotate": ("crm-shared",),  # this one is replaced by a person
+    "replaced": ("nope",),
+    "back-up": ("chat",),  # nothing in there is copied
+    "drill": ("chat",),
+    "export": ("nope",),
+}
+
+
+@pytest.mark.parametrize("name", NOWHERE)
+def test_what_does_not_exist_is_said_to_be_missing(settled: World, visit: Visit, name: str) -> None:
+    address, client = reverse(name, args=NOWHERE[name]), visit(OPERATOR)
+    answer = client.get(address)
+    if answer.status_code == 405:
+        answer = client.post(address, {"reason": "бо так", "until": "2027-01-31", "note": "x"})
+    assert answer.status_code == 404
+
+
 # --- whose data
+
+
+def test_the_list_of_people_is_searched_and_split(settled: World, visit: Visit) -> None:
+    operator = visit(OPERATOR)
+    found = operator.get(reverse("people"), {"q": "Розробник"}).content.decode()
+    assert DEVELOPER in found
+    assert SELLER not in found
+    assert operator.get(reverse("people"), {"state": "sleeping"}).status_code == 404
 
 
 def test_a_card_is_for_its_owner_their_manager_and_the_desk(settled: World, visit: Visit) -> None:

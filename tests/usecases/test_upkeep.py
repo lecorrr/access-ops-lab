@@ -38,6 +38,13 @@ def test_a_server_that_does_not_answer_keeps_the_date_that_is_known(settled: Wor
     assert "does not answer" in deadline.problem
 
 
+def test_a_domain_the_registry_does_not_know_is_a_problem(settled: World) -> None:
+    del settled.domains.ends["test.example"]
+    deadline = collect(settled)["test.example"]
+    assert deadline.ends_at is None
+    assert "the registry does not know test.example" in deadline.problem
+
+
 def test_a_certificate_with_a_wrong_name_is_a_problem_although_it_is_not_old(
     settled: World,
 ) -> None:

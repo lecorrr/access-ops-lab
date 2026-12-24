@@ -107,6 +107,23 @@ def test_one_address_for_two_people_stops_the_sync_and_names_both(world: World) 
     assert Person.objects.count() == 7
 
 
+def test_a_changed_address_must_not_be_somebody_elses(world: World) -> None:
+    world.change_hr("E5", email="petro@test.example")
+    world.sync()
+    assert world.person(DEVELOPER).email == "petro@test.example"
+    del world.hr.people["E5"]
+    world.change_hr("E7", email="Petro@test.example")
+    with pytest.raises(SyncRefused, match="E5"):
+        world.sync()
+
+
+def test_nobody_is_closed_twice(settled: World) -> None:
+    operator = settled.actor(OPERATOR)
+    people.close_at_once(operator, settled.company, DEVELOPER, "звільнено", settled.now)
+    with pytest.raises(DeskError, match="вже закрито"):
+        people.close_at_once(operator, settled.company, DEVELOPER, "ще раз", settled.now)
+
+
 def test_closing_at_once_does_not_wait_for_the_hr_table(settled: World) -> None:
     operator = settled.actor(OPERATOR)
     people.close_at_once(operator, settled.company, DEVELOPER, "звільнено сьогодні", settled.now)

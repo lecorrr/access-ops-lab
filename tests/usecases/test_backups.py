@@ -138,6 +138,15 @@ def test_a_drill_measures_its_time(settled: World) -> None:
     assert done.finished_at - done.started_at == timedelta(minutes=4)
 
 
+def test_one_copy_that_fails_does_not_keep_the_others_from_being_made(world: World) -> None:
+    del world.dumper.databases["code"]
+    world.run_due()
+    run = world.last_run("backup")
+    assert (run.outcome, run.summary) == ("failed", "скопійовано сервісів: 1, не вдалося: 1")
+    assert run.evidence["failed"] == ["code: no connection to code"]
+    assert set(run.evidence["snapshots"]) == {"desk"}
+
+
 def test_a_service_without_a_backup_plan_says_so(settled: World) -> None:
     with pytest.raises(DeskError, match="копії не передбачено"):
         back_up(settled, "chat")
