@@ -45,6 +45,7 @@ h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
 .none { color: var(--quiet); }
 .head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; justify-content: space-between; margin-bottom: .75rem; }
 .head h1, .head h2, .head p { margin: 0; }
+.head div { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.25rem; margin: 0 0 1.25rem; }
 .card.danger { border-color: var(--bad); }
@@ -123,6 +124,7 @@ summary { cursor: pointer; color: var(--accent); }
   .me { display: flex; justify-content: space-between; align-items: center; margin-top: 0; }
   .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .facts dd { margin-bottom: .6rem; }
+  .roomy { display: none; }
 }
 @media print {
   .side, form, .button, .skip { display: none; }

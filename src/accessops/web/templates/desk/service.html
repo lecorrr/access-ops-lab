@@ -54,7 +54,7 @@
       <tr{% if not one.active %} class="quiet"{% endif %}><td><code>{{ one.login }}</code></td>
         <td>{% if one.person %}{% who one.person %}{% elif one.login in robots %}{{ robots|pick:one.login }}{% else %}<span class="late">невідомо чий</span>{% endif %}</td>
         <td>{% if one.role %}{% role service.id one.role %}{% else %}—{% endif %}</td>
-        <td>{% if one.active %}працює{% else %}закрито{% endif %}</td><td>{{ one.last_seen|moment }}</td><td>{{ one.checked_at|moment }}</td></tr>
+        <td>{% if one.active %}працює{% else %}закрито{% endif %}</td><td>{{ one.last_seen|day }}</td><td>{{ one.checked_at|moment }}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Список ще не звіряли.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% if service.plan or deadlines %}

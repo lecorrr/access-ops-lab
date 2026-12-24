@@ -4,7 +4,6 @@ from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 
 from django.http import HttpResponse
-from django.utils.timezone import localtime
 from django.views.decorators.http import require_GET
 
 from accessops.company import Company
@@ -18,11 +17,6 @@ from accessops.web.tables import csv_file
 from accessops.web.templatetags.desk import day, role, service
 
 Table = tuple[Sequence[str], Iterable[Sequence[object]]]
-
-
-def _at(moment: datetime | None) -> str:
-    """Without the unbreakable space of the pages, which a spreadsheet takes for text."""
-    return f"{localtime(moment):%d.%m.%Y %H:%M}" if moment else ""
 
 
 def _access(company: Company, now: datetime) -> Table:
@@ -42,7 +36,7 @@ def _access(company: Company, now: datetime) -> Table:
             grant.person.full_name, grant.person.login, grant.person.department,
             grant.person.position, service(grant.service), role(grant.service, grant.role),
             grant.because, day(grant.opened_at), day(grant.expires_at),
-            _at(seen.get((grant.person_id, grant.service))),
+            day(seen.get((grant.person_id, grant.service))),
         )
         for grant in grants
     )  # fmt: skip

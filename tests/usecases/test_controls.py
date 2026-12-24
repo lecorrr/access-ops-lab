@@ -21,7 +21,7 @@ def test_the_first_start_does_everything_once(world: World) -> None:
     assert runs["access"].evidence["services"]["code"]["done"] == [
         "create dmytro.zastupnyi", "create olena.vlasna", "create petro.rozrobnyk",
     ]  # fmt: skip
-    assert runs["restore-drill"].summary.startswith("code: збіглося таблиць і файлів: 3")
+    assert runs["restore-drill"].summary.startswith("Код: збіглося таблиць і файлів: 3, ")
     assert runs["rotation"].evidence["rotated"] == ["code-desk", "chat-desk"]
 
 

@@ -10,7 +10,7 @@
     <thead><tr><th>Людина</th><th>Посада</th><th>Роль</th><th>Чому має</th><th>Відкрито</th><th>Останній вхід</th><th>Рішення</th></tr></thead>
     <tbody>{% for item, can_decide in items %}
       <tr><td>{{ item.person.full_name }}</td><td>{{ item.person.position }}</td><td>{% role review.service item.grant.role %}</td><td>{{ item.grant.because }}</td>
-        <td>{{ item.grant.opened_at|day }}</td><td>{{ item.last_seen|moment }}</td>
+        <td>{{ item.grant.opened_at|day }}</td><td>{{ item.last_seen|day }}</td>
         <td>{% if can_decide %}<span class="choice" role="radiogroup" aria-label="{{ item.person.full_name }}">
           <label><input type="radio" name="item-{{ item.pk }}" value="keep"{% if item.decision == "keep" %} checked{% endif %}> лишити</label>
           <label><input type="radio" name="item-{{ item.pk }}" value="close"{% if item.decision == "close" %} checked{% endif %}> закрити</label></span>

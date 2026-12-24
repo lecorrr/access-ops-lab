@@ -14,7 +14,7 @@ class Person(models.Model):
 
     employee_id = models.TextField(unique=True)
     login = models.TextField(unique=True)
-    full_name = models.TextField()
+    full_name = models.TextField(db_collation="uk-x-icu")  # sorted as the alphabet goes
     email = models.TextField(unique=True)
     department = models.TextField()
     position = models.TextField()

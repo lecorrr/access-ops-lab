@@ -32,7 +32,7 @@
     <tbody>{% for one, has_api in accounts %}
       <tr{% if not one.active %} class="quiet"{% endif %}><td>{{ one.service|service }}</td><td><code>{{ one.login }}</code></td>
         <td>{% if one.role %}{% role one.service one.role %}{% else %}—{% endif %}</td><td>{% if one.active %}працює{% else %}закрито{% endif %}</td>
-        <td>{{ one.last_seen|moment }}</td>
+        <td>{{ one.last_seen|day }}</td>
         <td>{% if one.active and has_api and actor.is_operator %}{% button "Новий перший пароль" "new-password" person.login one.service tone="quiet" %}{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6" class="none">Записів немає.</td></tr>{% endfor %}</tbody></table></div>
 </section>

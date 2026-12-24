@@ -1,6 +1,7 @@
 """What runs out, what it costs, and whether it could be restored."""
 
 from django.db.models import Max
+from django.db.models.functions import TruncDate
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
@@ -55,10 +56,13 @@ def costs(request: DeskRequest) -> HttpResponse:
 
 
 def _by_day() -> list[dict[str, object]]:
-    """The last twelve counts, each added up over the services."""
-    moments = list(
-        SeatCount.objects.values_list("counted_at", flat=True).distinct().order_by("-counted_at")
-    )[:12]
+    """The last twelve days with a count, each by its last one, added up over the services."""
+    last = (
+        SeatCount.objects.values(day=TruncDate("counted_at"))
+        .annotate(at=Max("counted_at"))
+        .order_by("-day")
+    )
+    moments = [row["at"] for row in last[:12]]
     totals: dict[object, dict[str, object]] = {}
     for one in SeatCount.objects.filter(counted_at__in=moments):
         row = totals.setdefault(

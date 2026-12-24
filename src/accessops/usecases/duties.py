@@ -215,11 +215,12 @@ def drill(company: Company, outside: Outside, clock: Clock) -> Result:
         return Result("немає чого відновлювати")
     done = backups.drill(RUNNER, company, service_id, outside, clock)
     minutes = _minutes(done)
+    took = f"{minutes:.1f}".replace(".", ",")
     passed = done.outcome == RestoreDrill.Outcome.PASSED
     slow = minutes > done.promised_minutes
     text = f"збіглося таблиць і файлів: {done.compared}" if passed else done.detail
     return Result(
-        f"{service_id}: {text}, {minutes:.1f} хв із {done.promised_minutes}",
+        f"{company.service(service_id).name}: {text}, {took} хв із {done.promised_minutes}",
         needs_a_person=not passed or slow,
         evidence={"service": service_id, "snapshot": done.snapshot, "compared": done.compared},
     )

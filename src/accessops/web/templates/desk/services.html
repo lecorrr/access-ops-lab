@@ -4,10 +4,10 @@
 <header class="head"><h1>Сервіси</h1><a class="button" href="{% url 'new-wish' %}">Потрібен новий сервіс</a></header>
 <section class="card">
   <div class="wide"><table>
-    <thead><tr><th>Сервіс</th><th>Для чого</th><th>Відповідає</th><th>Мій доступ</th></tr></thead>
+    <thead><tr><th>Сервіс</th><th>Для чого</th><th class="roomy">Відповідає</th><th>Мій доступ</th></tr></thead>
     <tbody>{% for service, held in rows %}
       <tr><td><a href="{% url 'service' service.id %}">{{ service.name }}</a></td><td>{{ service.what_for }}</td>
-        <td>{{ names|pick:service.owner }}</td>
+        <td class="roomy">{{ names|pick:service.owner }}</td>
         <td>{% for one in held %}{% role service.id one %}{% if not forloop.last %}, {% endif %}{% empty %}{% if service.roles %}<a href="{% url 'ask' service.id %}">попросити</a>{% else %}<span class="quiet">без доступів</span>{% endif %}{% endfor %}</td></tr>
     {% endfor %}</tbody></table></div>
 </section>

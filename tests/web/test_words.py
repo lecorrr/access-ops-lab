@@ -3,13 +3,13 @@
 import pytest
 
 from accessops.core.timetable import parse
-from accessops.registers.models import Deadline, Finding
+from accessops.registers.models import Deadline, Finding, Person
 from accessops.usecases import upkeep
 from accessops.web.shown import names
 from accessops.web.templatetags.desk import brief, count, size, timetable
 from tests.web.conftest import Visit
 from tests.web.test_pages import page
-from tests.world import OPERATOR, World
+from tests.world import OPERATOR, World, hr_row
 
 SPACE = "\u00a0"
 
@@ -52,6 +52,25 @@ def test_pages_call_people_by_name(busy: World, visit: Visit) -> None:
     shown = page(visit(OPERATOR), "deadlines")
     assert names()[owner] in shown
     assert owner not in shown
+
+
+def test_names_are_sorted_as_the_alphabet_goes(world: World) -> None:
+    """By code points Є, І and Ї come before А."""
+    for number, name in enumerate(("Їжак Їжаков", "Ірина Інна", "Єва Єрмак", "Анна Ант"), 40):
+        world.hr.people[f"E{number}"] = hr_row(number, name, "Продажі", "Менеджер")
+    world.sync()
+    sorted_names = [person.full_name for person in Person.objects.all()]
+    ours = [name for name in sorted_names if name in {"Їжак Їжаков", "Єва Єрмак", "Анна Ант"}]
+    assert ours == ["Анна Ант", "Єва Єрмак", "Їжак Їжаков"]
+    assert sorted_names.index("Ірина Інна") < sorted_names.index("Їжак Їжаков")
+
+
+def test_a_day_counted_twice_is_one_row_of_the_history(busy: World, visit: Visit) -> None:
+    for hours in (1, 1, 24):
+        busy.later(hours=hours)
+        upkeep.audit_seats(busy.actor(OPERATOR), busy.company, busy.now)
+    history = page(visit(OPERATOR), "costs").split("Як змінювалося")[1]
+    assert history.count(f"1{SPACE}200,00{SPACE}UAH") == 2, "two days, although counted four times"
 
 
 def test_the_costs_page_says_which_lists_nobody_has_seen(busy: World, visit: Visit) -> None:
