@@ -40,14 +40,15 @@ COPIER = "ops/databases/backup"
 def repository(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> Callable[..., Restic]:
     """A repository of the tests on the lab's backup server, beside the one of the desk.
 
-    It has a fixed name, because nobody can delete on that server and every new one would stay.
+    It has a fixed name, because nobody can delete on that server and every new one would stay, and
+    a key of its own, because the one of the desk changes.
     """
     working_folder = tmp_path_factory.mktemp("restic")
 
     def opened(**changes: str) -> Restic:
         settings = {
-            "repository": f"{lab('DESK_BACKUP_REPOSITORY')}contract-{worker_id}/",
-            "password": lab("DESK_BACKUP_KEY"),
+            "repository": f"{lab('DESK_BACKUP_REPOSITORY')}contracts-{worker_id}/",
+            "password": "only random bytes are in here",
             "user": lab("DESK_BACKUP_USER"),
             "user_password": lab("DESK_BACKUP_USER_PASSWORD"),
         }
