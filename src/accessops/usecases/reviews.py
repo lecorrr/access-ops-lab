@@ -27,7 +27,7 @@ from accessops.usecases.base import (
     tell_all,
 )
 from accessops.usecases.controls import ask_to_run
-from accessops.usecases.grants import close, open_grants
+from accessops.usecases.grants import close, open_grants, tell_closed
 
 
 def period_of(company: Company, now: datetime) -> str:
@@ -144,7 +144,7 @@ def sign(actor: Actor, company: Company, review_id: int, now: datetime) -> Revie
     service = service_of(company, review.service)
     closing = [item for item in items if item.decision == ReviewItem.Decision.CLOSE]
     for item in closing:
-        _close_reviewed(actor, item, review, now)
+        _close_reviewed(actor, company, item, review, now)
     review.signed_at = now
     review.signed_by = actor.login
     review.save(update_fields=["signed_at", "signed_by"])
@@ -157,7 +157,9 @@ def sign(actor: Actor, company: Company, review_id: int, now: datetime) -> Revie
     return review
 
 
-def _close_reviewed(actor: Actor, item: ReviewItem, review: Review, now: datetime) -> None:
+def _close_reviewed(
+    actor: Actor, company: Company, item: ReviewItem, review: Review, now: datetime
+) -> None:
     grant = item.grant
     if grant.closed_at is not None:
         return  # it ran out or was given back while the review was open
@@ -172,6 +174,7 @@ def _close_reviewed(actor: Actor, item: ReviewItem, review: Review, now: datetim
             opened_at=now,
         )
     close(actor, grant, now, because, now)
+    tell_closed(company, grant, now)
 
 
 def late_reviews(now: datetime) -> list[Review]:

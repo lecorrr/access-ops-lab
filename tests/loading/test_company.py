@@ -33,7 +33,7 @@ def edit(folder: Path) -> Edit:
 
 def test_both_registers_load() -> None:
     assert len(load(ROOT / "tests/company").services) == 5
-    assert len(load(ROOT / "company").services) == 14
+    assert len(load(ROOT / "company").services) == 17
 
 
 @pytest.mark.parametrize(

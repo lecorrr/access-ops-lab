@@ -7,6 +7,9 @@ import bootstrap
 import make_env
 import new_secrets
 import pytest
+import yaml
+
+from accessops.company import load
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,6 +45,36 @@ def gitea(monkeypatch: pytest.MonkeyPatch) -> Gitea:
         new_secrets.LETS_IN, "GITEA_ADMIN_PASSWORD", lambda password: password == server.password
     )
     return server
+
+
+def rows(section: str) -> dict[str, set[str]]:
+    """The first and the last column of a table in the list of secrets, only what is `quoted`."""
+    text = (ROOT / "docs/uk/runbooks/secrets.md").read_text()
+    its_part = text.split(f"## {section}\n")[1].split("\n## ")[0]
+    quoted = re.compile(r"`([^`]+)`")
+    return {
+        name: set(quoted.findall(last))
+        for first, last in re.findall(r"^\|(.+?)\|.*\|(.+)\|$", its_part, re.MULTILINE)
+        for name in quoted.findall(first)
+    }
+
+
+def test_the_list_of_secrets_says_which_container_is_given_which() -> None:
+    services = yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]
+    del services["stack-tests"]  # knows everything, and runs on a stand only
+    assert rows("У файлі .env на сервері") == {
+        name: {
+            service
+            for service, given in services.items()
+            if re.search(rf"\$\{{{name}[:}}]", str(given))
+        }
+        for name in {*make_env.GENERATED, new_secrets.HOOK}
+    }
+
+
+def test_the_list_of_secrets_has_everything_that_openbao_keeps() -> None:
+    kept = {one.kept_in for one in load(ROOT / "company").credentials}
+    assert set(rows("В OpenBao")) == {place for place in kept if place.startswith("ops/")}
 
 
 def test_every_secret_can_be_changed_or_says_why_not() -> None:

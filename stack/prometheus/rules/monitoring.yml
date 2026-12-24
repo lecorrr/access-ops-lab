@@ -34,7 +34,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Моніторинг не прийняв нових налаштувань і працює зі старими."
-          first_step: "На компʼютері: make check-stack покаже рядок із помилкою."
+          first_step: "На стенді: make check-stack покаже рядок із помилкою."
 
       - alert: RulesFail
         expr: sum by (service, rule_group) (increase(prometheus_rule_evaluation_failures_total[10m])) > 0
@@ -65,4 +65,4 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Невдалих спроб увійти за десять хвилин: {{ $value | printf \"%.0f\" }}."
-          first_step: "У Keycloak, розділ «Події»: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."
+          first_step: "У консолі Keycloak, область dzvin, розділ Events: чиї це облікові записи й з яких адрес. Багато логінів з однієї адреси: це до безпеки."

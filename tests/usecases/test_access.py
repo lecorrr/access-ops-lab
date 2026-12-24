@@ -1,7 +1,7 @@
 """Grants follow the standard and the calendar, and accounts follow the grants."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -50,6 +50,35 @@ def test_a_newcomer_gets_access_a_day_early_and_not_sooner(settled: World) -> No
     settled.later(hours=14)  # the 24th has begun in Kyiv
     settled.bring_up_to_date()
     assert "code:developer" in settled.roles("nova.liudyna")
+
+
+def test_whoever_starts_on_monday_is_ready_on_friday(settled: World) -> None:
+    """The work by hand must not appear on a Sunday, when nobody is there to do it."""
+    settled.hr.people["E8"] = replace(
+        hr_row(8, "Нова Людина", "Продажі", "Менеджер"), start_date=date(2026, 12, 28)
+    )
+    settled.sync()
+    settled.later(hours=37)  # Thursday, an hour before midnight
+    settled.bring_up_to_date()
+    assert settled.roles("nova.liudyna") == set()
+    settled.later(hours=1)
+    settled.bring_up_to_date()
+    assert "crm:manager" in settled.roles("nova.liudyna")
+
+
+def test_a_password_made_before_the_first_day_still_opens_on_it(settled: World) -> None:
+    settled.hr.people["E8"] = replace(
+        hr_row(8, "Нова Людина", "Розробка", "Розробник"), start_date=date(2026, 12, 28)
+    )
+    settled.sync()
+    settled.later(hours=38)
+    settled.bring_up_to_date()
+    settled.reconcile("code")
+    sealed = Envelope.objects.get(person__login="nova.liudyna", service="code")
+    day_after = datetime(2026, 12, 29, 7, tzinfo=UTC)  # Tuesday, nine o'clock in Kyiv
+    assert sealed.expires_at == day_after
+    # The store forgets it at the same moment, and not before the desk does.
+    assert settled.envelopes.lives["nova.liudyna/code"] == day_after - settled.now
 
 
 def test_a_move_closes_the_old_teams_access_and_opens_the_new(settled: World) -> None:
@@ -324,6 +353,26 @@ def test_giving_access_back_needs_a_reason_and_an_open_grant(settled: World) -> 
     assert settled.last_run("access").outcome == "asked"
     with pytest.raises(NotFound, match="Такого відкритого доступу немає"):
         grants.give_back(person, settled.company, grant.pk, "ще раз", settled.now)
+
+
+@pytest.mark.parametrize(
+    ("login", "message"),
+    [
+        (OPERATOR, ["Доступ «Код: адміністратор» закрито: зроблено. Ще потрібен? Подайте заявку."]),
+        (DEVELOPER, []),  # they gave it back themselves
+    ],
+)
+def test_whoever_loses_access_hears_why(settled: World, login: str, message: list[str]) -> None:
+    person = settled.actor(DEVELOPER)
+    asked = requests.ask_for_access(
+        person, settled.company, DEVELOPER, Ask("code", "admin", 5, "міграція"), settled.now
+    )
+    for voice in (OWNER, SECURITY):
+        requests.decide(settled.actor(voice), settled.company, asked.pk, True, "", settled.now)
+    before = settled.told(DEVELOPER)
+    grant = Grant.objects.get(role="admin")
+    grants.give_back(settled.actor(login), settled.company, grant.pk, "зроблено", settled.now)
+    assert settled.told(DEVELOPER)[len(before) :] == message
 
 
 def test_somebody_elses_grant_does_not_exist_for_a_stranger(settled: World) -> None:

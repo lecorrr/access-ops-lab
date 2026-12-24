@@ -16,7 +16,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Сервіс {{ $labels.service }} відповідає за {{ $value | printf \"%.1f\" }} с замість звичних часток секунди."
-          first_step: "Перевірте у Grafana, на дашборді «Сервіси і сервер», чи вистачає серверу процесора, памʼяті й диска."
+          first_step: "Перевірте у Grafana, на дашборді «Сервіси і сервер», чи вистачає серверу процесора, пам'яті й диска."
 
       - alert: DatabaseDown
         expr: probe_success{job="database"} == 0

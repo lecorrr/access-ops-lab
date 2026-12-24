@@ -1,5 +1,5 @@
 access:
-  open_days_before_start: 1
+  open_workdays_before_start: 1
   last_day_closes_at: "18:00"
   closures_per_run: { always_allowed: 2, share: 0.2 }
   leavers_per_sync: { always_allowed: 1, share: 0.1 }

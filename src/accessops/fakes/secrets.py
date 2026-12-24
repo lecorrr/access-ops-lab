@@ -37,11 +37,13 @@ class FakeSecrets:
 class FakeEnvelopes:
     def __init__(self) -> None:
         self._values: dict[str, str] = {}
+        self.lives: dict[str, timedelta] = {}  # as asked for; the fake itself forgets nothing
 
     def put(self, path: str, value: str, lives: timedelta) -> None:
         if lives <= timedelta(0):
             raise ValueError("an envelope that has already expired")
         self._values[path] = value
+        self.lives[path] = lives
 
     def take(self, path: str) -> str:
         try:

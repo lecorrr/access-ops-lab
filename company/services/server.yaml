@@ -1,0 +1,20 @@
+name: Сервер
+what_for: Машина, на якій працює все, крім хмарних сервісів
+kind: self-hosted
+url: ssh://office-1.dzvin.example
+owner: oksana.hrytsenko
+deputy: lesia.marchenko
+criticality: high
+data: personal
+connector: by-hand
+runbook: server
+roles:
+  - id: admin
+    name: адміністратор
+    can: заходить на сервер, а отже може прочитати все, що на ньому є
+    approval: [owner, security]
+how_to:
+  open: Інструкція server, розділ «Впустити людину на сервер».
+  close: Там само, «Забрати доступ до сервера». Далі треба змінити все, що людина могла прочитати.
+  export: На сервері scripts/server-access.sh list.
+no_backup_because: Його складають наново з git і копій. Як саме, описано в інструкції й перевірено.

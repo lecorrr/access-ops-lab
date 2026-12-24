@@ -4,12 +4,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from django.db import transaction
+from django.db.models import F, Q
 
-from accessops.ports import Chat, OutsideError
+from accessops.ports import Chat, OutsideError, Unavailable
 from accessops.registers.models import Notice
 
 # A colleague who starts tomorrow has no chat account today, so patience is measured in days.
 WAITS = [timedelta(minutes=minutes) for minutes in (1, 5, 15, 60, 240, 720, 1440)]
+# After this long without a single answer something is wrong with the chat, or with us.
+SILENT = timedelta(hours=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +34,12 @@ def deliver(chat: Chat, now: datetime, limit: int = 100) -> Delivery:
         rows = Notice.objects.filter(pk__in=[notice.pk for notice in waiting])
         try:
             chat.send(waiting[0].to, _one_post([notice.text for notice in waiting]))
+        except Unavailable as error:
+            # The chat is down, and that says nothing about this reader: the try does not count, and
+            # the others would only wait for the same silence. When it is back, all of them go out.
+            again = now + WAITS[0]
+            rows.update(problem=str(error), attempts=F("attempts") - 1, next_try_at=again)
+            return Delivery(sent, failed + len(waiting))
         except OutsideError as error:
             rows.update(problem=str(error))
             failed += len(waiting)
@@ -65,5 +74,7 @@ def _one_post(texts: list[str]) -> str:
     return ("\n\n" if any("\n" in text for text in texts) else "\n").join(texts)
 
 
-def undelivered() -> int:
-    return Notice.objects.filter(sent_at__isnull=True, attempts__gte=len(WAITS)).count()
+def undelivered(now: datetime) -> int:
+    """Given up on, or waiting for so long that a person should look at the chat."""
+    lost = Q(attempts__gte=len(WAITS)) | Q(attempts=0, created_at__lt=now - SILENT)
+    return Notice.objects.filter(lost, sent_at__isnull=True).count()

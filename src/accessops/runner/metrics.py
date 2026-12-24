@@ -61,7 +61,7 @@ class DeskCollector(Collector):
         )
         yield _deadlines(state)
         yield _number("credentials_due", "Credentials to be replaced", state.credentials_due)
-        yield _number("notices_undelivered", "Messages given up on", state.undelivered)
+        yield _number("notices_undelivered", "Messages that do not get through", state.undelivered)
         waits = datetime.now(UTC) - state.oldest_order if state.oldest_order else None
         yield _number(
             "order_waits_seconds",

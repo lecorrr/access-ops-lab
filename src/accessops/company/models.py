@@ -157,7 +157,7 @@ class Service(Pair):
     name: Text
     what_for: Text
     kind: Literal["self-hosted", "saas"]
-    url: Annotated[str, StringConstraints(pattern=r"^https?://\S+$")]
+    url: Annotated[str, StringConstraints(pattern=r"^(https?|ssh)://\S+$")]
     criticality: Literal["low", "normal", "high"]
     data: Literal["public", "internal", "personal"]
     connector: Literal["by-hand", "keycloak", "gitea", "mattermost", "grafana"]
@@ -255,7 +255,7 @@ class Control(Strict):
 
 
 class AccessPolicy(Strict):
-    open_days_before_start: Annotated[int, Field(ge=0, le=14)]
+    open_workdays_before_start: Annotated[int, Field(ge=0, le=10)]
     last_day_closes_at: time
     closures_per_run: ClosureLimit
     leavers_per_sync: ClosureLimit

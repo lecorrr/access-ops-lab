@@ -44,7 +44,7 @@ groups:
         for: 1m
         labels: { severity: warning }
         annotations:
-          summary: "Наказ оператора чекає на виконання вже {{ $value | humanizeDuration }}."
+          summary: "Доручення чекає на виконання вже {{ $value | humanizeDuration }}."
           first_step: "На сервері: docker compose logs --tail 50 runner. Чи не робиться саме зараз копія?"
 
       - alert: MessagesNotDelivered
@@ -53,7 +53,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Mattermost не прийняв повідомлень: {{ $value }}. Люди про щось не дізналися."
-          first_step: "Перевірте, чи працює Mattermost і чи чинний токен бота на сторінці «Облікові дані»."
+          first_step: "Перевірте, чи працює Mattermost і чи чинний токен бота на сторінці «Паролі сервісів»."
           runbook: mattermost
 
       # Counted the way ManyFailedSignIns is, and for the same reason: see there.

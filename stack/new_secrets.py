@@ -121,7 +121,7 @@ LETS_IN: dict[str, Callable[[str], bool]] = {
 } | {variable: opens for variable, opens in DOORS.values()}
 BY_HAND = {
     "RESTIC_PASSWORD": "the key of the copies, docs/uk/runbooks/backups.md",
-    "OPENBAO_SEAL_KEY": "with everything in OpenBao, docs/uk/runbooks/openbao.md",
+    "OPENBAO_SEAL_KEY": "with everything in OpenBao, docs/uk/runbooks/rotation.md",
     "OPENBAO_ROLE_ID": "with everything in OpenBao",
     "OPENBAO_SECRET_ID": "with everything in OpenBao",
     "OPENBAO_WEB_ROLE_ID": "with everything in OpenBao",

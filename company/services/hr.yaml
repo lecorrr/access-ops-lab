@@ -1,0 +1,22 @@
+name: Кадрова система
+what_for: Люди, посади, відпустки. Звідси служба доступів дізнається, хто прийшов і хто йде
+kind: saas
+url: https://hr.dzvin.example
+owner: sofiia.danyliuk
+deputy: liudmyla.stets
+criticality: high
+data: personal
+connector: by-hand
+runbook: hr
+roles:
+  - id: editor
+    name: кадровик
+    can: веде картки людей, ставить дату приходу й останній день
+    approval: [owner, security]
+how_to:
+  open: Налаштування → Користувачі з правами → Додати. Кабінет працівника відкриває сам HR.
+  close: Там само, «Забрати права». Картка людини залишається.
+  export: Налаштування → Користувачі з правами → CSV.
+plan: { price: "120.00", currency: UAH, per: month }
+contract: { renews_on: 2027-04-05, renews_itself: true, paid_from: рахунок від постачальника }
+no_backup_because: Копію робить постачальник. Чинний список людей щоночі потрапляє в копію служби доступів.

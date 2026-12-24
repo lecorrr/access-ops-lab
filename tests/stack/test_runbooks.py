@@ -20,8 +20,8 @@ COMPANY = load(ROOT / "company")
 BLOCK = re.compile(r"^( *)```bash\n(.*?)^\1```$", re.MULTILINE | re.DOTALL)
 # What every server has. Anything else in an instruction is ours, and is looked up below.
 OF_THE_SYSTEM = {
-    "cat", "curl", "date", "df", "du", "echo", "free", "git", "grep", "journalctl", "nano",
-    "openssl", "ps", "reboot", "sort", "ssh", "sudo", "tail", "tar", "umask", "uptime",
+    "cat", "cp", "curl", "date", "df", "du", "echo", "free", "git", "grep", "journalctl", "nano",
+    "openssl", "ps", "reboot", "sed", "sort", "ssh", "sudo", "tail", "tar", "umask", "uptime",
 }  # fmt: skip
 TAKE_A_VALUE = {"--tail", "--since", "--timeout", "--wait-timeout", "--format", "--user"}
 
@@ -76,7 +76,7 @@ def wrong_with(words: list[str]) -> str:
             missing = wrong_with_a_script(script, arguments)
         case ["docker", "compose", verb, *rest]:
             missing = wrong_with_compose(verb, rest)
-        case ["docker", "stats" | "system" | "volume" | "ps", *_]:
+        case ["docker", "builder" | "image" | "ps" | "pull" | "stats" | "system" | "volume", *_]:
             missing = []
         case [tool, *_] if tool.startswith("scripts/"):
             missing = [] if (ROOT / tool).is_file() else [tool]

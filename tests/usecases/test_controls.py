@@ -281,13 +281,29 @@ def test_a_message_waits_for_the_chat_and_for_a_newcomers_account(settled: World
 def test_a_message_that_nobody_could_deliver_is_counted(settled: World) -> None:
     from accessops.usecases.base import tell
 
-    settled.chat.is_down = True
-    tell(OWNER, "текст", settled.now)
+    settled.chat.unknown.add("gone.person")
+    tell("gone.person", "текст", settled.now)
     for _ in notices.WAITS:
+        assert notices.undelivered(settled.now) == 0
         notices.deliver(settled.chat, settled.now)
         settled.later(days=2)
-    assert notices.undelivered() == 1
-    assert Notice.objects.get().problem == "the chat does not answer"
+    assert notices.undelivered(settled.now) == 1
+    assert Notice.objects.get().problem == "no gone.person in the chat"
+
+
+def test_what_waited_for_a_broken_chat_goes_out_when_it_is_back(settled: World) -> None:
+    from accessops.usecases.base import tell
+
+    settled.chat.is_down = True
+    tell(OWNER, "про інцидент", settled.now)
+    tell("#it-desk", "теж", settled.now)
+    for _ in range(180):  # three hours, asked every minute: one reader is enough to know
+        assert notices.deliver(settled.chat, settled.now).failed <= 1
+        settled.later(minutes=1)
+    assert notices.undelivered(settled.now) == 2  # so there is an alert about it
+    settled.chat.is_down = False
+    assert notices.deliver(settled.chat, settled.now).sent == 2
+    assert notices.undelivered(settled.now) == 0
 
 
 def test_what_was_seen_is_what_the_pages_show(settled: World) -> None:

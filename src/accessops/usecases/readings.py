@@ -59,6 +59,6 @@ def take(company: Company, now: datetime) -> Readings:
         credentials_due=sum(state.due is not None for state in credentials.states(company, now)),
         deadlines=list(Deadline.objects.all()),
         backups=list(BackupState.objects.all()),
-        undelivered=notices.undelivered(),
+        undelivered=notices.undelivered(now),
         oldest_order=waiting.aggregate(oldest=Min("asked_at"))["oldest"],
     )

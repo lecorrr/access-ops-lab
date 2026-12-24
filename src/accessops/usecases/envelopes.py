@@ -40,12 +40,14 @@ def seal(
     now: datetime,
 ) -> Envelope:
     """Put a first password where only its owner can read it, once."""
-    lives = timedelta(hours=company.policy.first_password_lives_hours)
-    store.put(envelope_path(service, person), password, lives)
+    # A newcomer's account is made before the first day, and its password has to open on it.
+    needed_from = max(now, company.about.week.opening(person.start_date))
+    expires_at = needed_from + timedelta(hours=company.policy.first_password_lives_hours)
+    store.put(envelope_path(service, person), password, expires_at - now)
     with transaction.atomic():
         Envelope.objects.filter(person=person, service=service.id, opened_at__isnull=True).delete()
         return Envelope.objects.create(
-            person=person, service=service.id, sealed_at=now, expires_at=now + lives
+            person=person, service=service.id, sealed_at=now, expires_at=expires_at
         )
 
 

@@ -71,7 +71,11 @@ def test_an_alert_is_tested_when_it_fires_and_when_it_does_not(name: str) -> Non
 
 def test_every_service_of_ours_is_asked_whether_it_works(company: Company) -> None:
     jobs = {job["job_name"]: job for job in read("prometheus/prometheus.yml")["scrape_configs"]}
-    asked = {one["labels"]["service"] for one in jobs["health"]["static_configs"]}
+    asked = {
+        one["labels"]["service"]
+        for name in ("health", "server")  # the machine itself has numbers and no health page
+        for one in jobs[name]["static_configs"]
+    }
     assert asked == {one.id for one in company.services if one.kind == "self-hosted"}
 
 

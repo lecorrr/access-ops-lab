@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.db import transaction
 from django.db.models import Q
@@ -29,10 +29,14 @@ def open_grants(now: datetime) -> Q:
 
 
 def access_starts(company: Company, person: Person) -> datetime:
-    """Accounts are ready a little before the first day."""
-    days = timedelta(days=company.policy.access.open_days_before_start)
-    midnight = datetime.min.time()
-    return datetime.combine(person.start_date - days, midnight, tzinfo=company.about.timezone)
+    """Accounts are ready a little before the first day.
+
+    Counted in working days: a part of the work is done by hand, and for whoever starts on Monday
+    somebody has to do it on Friday.
+    """
+    early = company.policy.access.open_workdays_before_start
+    day = company.about.week.workday_before(person.start_date, early)
+    return datetime.combine(day, datetime.min.time(), tzinfo=company.about.timezone)
 
 
 @transaction.atomic
@@ -125,6 +129,16 @@ def close(actor: Actor, grant: Grant, at: datetime, because: str, now: datetime)
     record_grant(actor, "grant.closed", grant, now, because=because)
 
 
+def tell_closed(company: Company, grant: Grant, now: datetime) -> None:
+    """Whoever loses an access hears it from the desk, and not from a page that will not open."""
+    if grant.person.has_left(now):
+        return
+    service = service_of(company, grant.service)
+    what = f"«{service.name}: {service.role(grant.role).name}»"
+    text = f"Доступ {what} закрито: {grant.closed_because}. Ще потрібен? Подайте заявку."
+    tell(grant.person.login, text, now)
+
+
 def record_grant(
     actor: Actor, action: str, grant: Grant, now: datetime, **detail: str | int | None
 ) -> None:
@@ -162,6 +176,8 @@ def give_back(actor: Actor, company: Company, grant_id: int, reason: str, now: d
     if not reason.strip():
         raise DeskError("Напишіть, чому доступ більше не потрібен.")
     close(actor, grant, now, reason.strip(), now)
+    if not actor.is_person(grant.person):
+        tell_closed(company, grant, now)
     ask_to_run(RUNNER, company, "access", now)
     return grant
 

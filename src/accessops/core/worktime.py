@@ -53,6 +53,17 @@ class WorkWeek:
             days -= self.is_workday(day)
         return self._utc(day, self.closes)
 
+    def workday_before(self, day: date, count: int) -> date:
+        """The `count`-th working day before `day`; `day` itself for 0."""
+        while count > 0:
+            day -= timedelta(days=1)
+            count -= self.is_workday(day)
+        return day
+
+    def opening(self, day: date) -> datetime:
+        """When the office opens on `day`, or would open on a day off."""
+        return self._utc(day, self.opens)
+
     def between(self, start: datetime, end: datetime) -> timedelta:
         """How much working time lies between two moments."""
         total = timedelta(0)

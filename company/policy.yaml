@@ -1,6 +1,7 @@
 access:
-  # Обліковий запис чекає на людину в її перший день, а не навпаки.
-  open_days_before_start: 1
+  # Обліковий запис чекає на людину в її перший день, а не навпаки. Для тих, хто виходить у
+  # понеділок, усе готують у п'ятницю.
+  open_workdays_before_start: 1
   last_day_closes_at: "18:00"
   # Скільки доступів можна закрити за один прохід без підтвердження людини.
   closures_per_run: { always_allowed: 5, share: 0.2 }
@@ -8,6 +9,7 @@ access:
   leavers_per_sync: { always_allowed: 2, share: 0.1 }
 
 answer_requests_within_hours: 8
+# Новачкові рахуємо від початку його першого дня, адже запис роблять раніше.
 first_password_lives_hours: 24
 idle_after_days: 45
 review_within_days: 10

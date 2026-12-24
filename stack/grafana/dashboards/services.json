@@ -309,7 +309,7 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Вільно памʼяті",
+      "title": "Вільно пам'яті",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -866,7 +866,7 @@
     {
       "id": 11,
       "type": "timeseries",
-      "title": "Памʼять зайнято",
+      "title": "Пам'ять зайнято",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -886,7 +886,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "legendFormat": "Памʼять",
+          "legendFormat": "Пам'ять",
           "range": true,
           "instant": false
         }
@@ -911,7 +911,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Памʼять"
+              "options": "Пам'ять"
             },
             "properties": [
               {

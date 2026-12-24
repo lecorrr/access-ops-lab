@@ -67,6 +67,10 @@ def test_what_is_closed_stays_closed_although_the_standard_would_give_it(
         "перегляд 2026-Q4"
     )
     assert StandardException.objects.get().person.login == DEVELOPER
+    # Whoever lost it hears that from us, and not from the page that no longer opens.
+    assert settled.told(DEVELOPER)[-1] == (
+        "Доступ «Код: розробник» закрито: перегляд 2026-Q4. Ще потрібен? Подайте заявку."
+    )
     settled.bring_up_to_date()
     assert "code:developer" not in settled.roles(DEVELOPER)
     settled.reconcile("code")

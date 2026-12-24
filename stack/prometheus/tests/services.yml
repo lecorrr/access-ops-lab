@@ -32,7 +32,7 @@ tests:
           - exp_labels: { job: health, service: gitea, severity: warning }
             exp_annotations:
               summary: Сервіс gitea відповідає за 2.5 с замість звичних часток секунди.
-              first_step: Перевірте у Grafana, на дашборді «Сервіси і сервер», чи вистачає серверу процесора, памʼяті й диска.
+              first_step: Перевірте у Grafana, на дашборді «Сервіси і сервер», чи вистачає серверу процесора, пам'яті й диска.
 
   - name: the database
     interval: 1m

@@ -57,6 +57,26 @@ def test_the_clock_change_does_not_move_opening_time() -> None:
 
 
 @pytest.mark.parametrize(
+    ("day", "count", "expected"),
+    [
+        (date(2026, 12, 25), 0, date(2026, 12, 25)),
+        (date(2026, 12, 25), 1, date(2026, 12, 24)),
+        (date(2026, 12, 28), 1, date(2026, 12, 25)),  # Monday's newcomer is ready on Friday
+        (date(2026, 12, 28), 2, date(2026, 12, 24)),
+        (date(2026, 12, 27), 1, date(2026, 12, 25)),  # somebody starts on a Sunday
+        (date(2027, 1, 4), 1, date(2026, 12, 31)),  # over a day off and a weekend
+    ],
+)
+def test_working_days_are_counted_backwards_too(day: date, count: int, expected: date) -> None:
+    assert WEEK.workday_before(day, count) == expected
+
+
+def test_a_day_opens_at_the_companys_own_hour() -> None:
+    assert WEEK.opening(date(2026, 12, 28)) == datetime(2026, 12, 28, 7, tzinfo=UTC)
+    assert WEEK.opening(date(2026, 7, 1)) == datetime(2026, 7, 1, 6, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
     ("moment", "is_open"),
     [
         ("2026-12-28T09:00", True),

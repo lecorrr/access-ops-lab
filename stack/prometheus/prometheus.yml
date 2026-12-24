@@ -57,7 +57,7 @@ scrape_configs:
 
   - job_name: server
     static_configs:
-      - targets: ["node-exporter:9100"]
+      - { targets: ["node-exporter:9100"], labels: { service: server } }
 
   # The services' own numbers.
   - job_name: services

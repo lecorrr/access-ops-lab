@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The user lists that the admin pages of the paid services would export.
+"""The user lists of the services without an API: what their admin pages would export.
 
 The lab has no CRM and no mail server. These lists come from the same standards as the register,
 so they agree with it, except for the slips below: the kind that real lists are full of. Only
@@ -76,6 +76,9 @@ def with_slips(service_id: str, rows: dict[str, Row]) -> list[Row]:
         case "errors":
             del rows["nazar.kravets"]
             rows["olha.s"] = Row("olha.s", "Olha.Sydorenko@dzvin.example", "member", 34)
+        case "server":
+            # Whoever installed the machine three years ago.
+            rows["ubuntu"] = Row("ubuntu", "", "admin")
         case "registrar":
             # A list of names is all that it can give.
             return [replace(row, seen_days_ago=None) for row in rows.values()]
