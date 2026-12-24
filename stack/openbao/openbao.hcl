@@ -71,6 +71,8 @@ initialize "keepers" {
           capabilities       = ["create", "read", "update", "delete"]
           allowed_parameters = { "password" = [], "token_policies" = [["keeper"]] }
         }
+        path "auth/userpass/users/root-admin"          { capabilities = ["deny"] }
+        path "auth/userpass/users/root-admin/password" { capabilities = ["update"] }
         path "sys/leases/revoke-prefix/auth/userpass/login/*" { capabilities = ["update", "sudo"] }
       RULES
     }

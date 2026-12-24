@@ -76,5 +76,6 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never uv sync --locked
 COPY tests ./tests
+COPY stack/bootstrap.py stack/keepers.py ./stack/
 USER 1000:1000
 CMD ["pytest", "tests/contracts", "-m", "stack", "-p", "no:cacheprovider"]

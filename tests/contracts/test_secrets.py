@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from datetime import timedelta
 
 import pytest
+from keepers import EMERGENCY, Door
 
 from accessops.connectors.openbao import BaoEnvelopes, BaoSecrets, OpenBao
 from accessops.fakes import FakeEnvelopes, FakeSecrets
@@ -161,3 +162,67 @@ def test_the_key_of_the_runner_seals_envelopes_and_cannot_open_them(
     with pytest.raises(Refused):
         runner.take(path)
     runner.discard(path)
+
+
+# --- people: a keeper, and the emergency account that lets keepers in
+
+
+@pytest.fixture
+def emergency() -> Iterator[Door]:
+    with Door(EMERGENCY, lab("OPENBAO_ADMIN_PASSWORD"), lab("DESK_OPENBAO_URL")) as door:
+        yield door
+
+
+@pytest.fixture
+def keeper(emergency: Door) -> Iterator[Door]:
+    password = secrets.token_urlsafe(16)
+    emergency.let_in("contract.keeper", password)
+    door = Door("contract.keeper", password, lab("DESK_OPENBAO_URL"))
+    yield door
+    emergency.show_out("contract.keeper")
+    door.close()
+
+
+@real
+def test_a_keeper_reads_the_passwords_of_the_services_and_changes_nothing(
+    bao: OpenBao, keeper: Door, path: str
+) -> None:
+    BaoSecrets(bao).write(path, {"current": "a password of a service"}, replaces=0)
+    assert keeper.read(path.removeprefix("ops/")) == "a password of a service"
+    where = path.replace("ops/", "/ops/data/")
+    with pytest.raises(SystemExit, match="permission denied"):
+        keeper.call("POST", where, data={"current": "mine now"})
+    with pytest.raises(SystemExit, match="permission denied"):
+        keeper.names()
+
+
+@real
+def test_a_session_ends_with_the_keeper_who_is_shown_out(
+    bao: OpenBao, emergency: Door, keeper: Door, path: str
+) -> None:
+    BaoSecrets(bao).write(path, {"current": "a password of a service"}, replaces=0)
+    assert "contract.keeper" in emergency.names()
+    emergency.show_out("contract.keeper")
+    assert "contract.keeper" not in emergency.names()
+    with pytest.raises(SystemExit, match="permission denied"):
+        keeper.read(path.removeprefix("ops/"))
+
+
+@real
+def test_the_emergency_account_reads_nothing_and_lets_in_nobody_with_more(emergency: Door) -> None:
+    with pytest.raises(SystemExit, match="permission denied"):
+        emergency.read("services/gitea")
+    more: list[list[str]] = [["desk-runner"], ["keeper", "desk-runner"], ["doorkeeper"], ["root"]]
+    for rights in more:
+        with pytest.raises(SystemExit, match="permission denied"):
+            emergency.call("POST", "/auth/userpass/users/contract.more",
+                           password="long enough to be one", token_policies=rights)  # fmt: skip
+    assert "contract.more" not in emergency.names()
+
+
+@real
+def test_nobody_gets_rid_of_the_emergency_account_with_its_own_password(emergency: Door) -> None:
+    with pytest.raises(SystemExit, match="permission denied"):
+        emergency.let_in(EMERGENCY, "a password that is long enough")
+    with pytest.raises(SystemExit, match="permission denied"):
+        emergency.show_out(EMERGENCY)

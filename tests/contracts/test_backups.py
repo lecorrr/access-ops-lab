@@ -132,6 +132,7 @@ def test_a_person_can_run_restic_by_hand(
     assert "no matching ID found" in capfd.readouterr().err
 
 
+@real
 def test_a_wrong_key_and_a_wrong_account_are_refused(repository: Callable[..., Restic]) -> None:
     with pytest.raises(Refused):
         repository(password="a guess").snapshots("code")

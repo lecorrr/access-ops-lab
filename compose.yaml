@@ -474,6 +474,7 @@ services:
       # The key of the pages too: a test proves how little it opens.
       LAB_WEB_ROLE_ID: ${OPENBAO_WEB_ROLE_ID}
       LAB_WEB_SECRET_ID: ${OPENBAO_WEB_SECRET_ID}
+      OPENBAO_ADMIN_PASSWORD: ${OPENBAO_ADMIN_PASSWORD}
     volumes:
       - ./stack/hr:/hr:ro
       - ./stack/outside/authority/ca.pem:/outside/ca.pem:ro

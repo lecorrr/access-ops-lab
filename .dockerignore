@@ -12,5 +12,9 @@ docs/*
 docs/uk/*
 !docs/uk/runbooks
 !tests
+!stack
+stack/*
+!stack/bootstrap.py
+!stack/keepers.py
 **/__pycache__
 **/*.pyc

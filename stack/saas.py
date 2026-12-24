@@ -3,7 +3,7 @@
 
 The lab has no CRM and no mail server. These lists come from the same standards as the register,
 so they agree with it, except for the slips below: the kind that real lists are full of. Only
-OpenBao is really here, so whoever is on its list is let into it as well.
+OpenBao is really here: its keepers are let in, and its list is the one that it gives.
 
     uv run stack/saas.py            write the lists and hand them to the desk
     uv run stack/saas.py --write    only write them, to upload stack/saas/*.csv on the pages
@@ -16,11 +16,13 @@ import secrets
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-import httpx
+from bootstrap import read_env
+from keepers import EMERGENCY, Door, table
 
 from accessops.company import Company, load
 from accessops.connectors.tables import USER_COLUMNS, HrFile
@@ -29,7 +31,6 @@ from accessops.core.logins import login_for
 
 ROOT = Path(__file__).resolve().parents[1]
 LISTS = ROOT / "stack/saas"
-OPENBAO = "http://localhost:8407"
 WAIT_SECONDS = 180
 
 
@@ -75,8 +76,8 @@ def with_slips(service_id: str, rows: dict[str, Row]) -> list[Row]:
         case "errors":
             del rows["nazar.kravets"]
             rows["olha.s"] = Row("olha.s", "Olha.Sydorenko@dzvin.example", "member", 34)
-        case "openbao" | "registrar":
-            # A list of names is all that these two can give.
+        case "registrar":
+            # A list of names is all that it can give.
             return [replace(row, seen_days_ago=None) for row in rows.values()]
     return list(rows.values())
 
@@ -85,31 +86,28 @@ def write(company: Company, today: date) -> list[Path]:
     LISTS.mkdir(exist_ok=True)
     written = []
     for service in company.services:
-        if not service.by_hand or not service.roles:
+        if not service.by_hand or not service.roles or service.id == "openbao":
             continue
         path = LISTS / f"{service.id}.csv"
         with path.open("w", encoding="utf-8", newline="") as file:
-            table = csv.writer(file)
-            table.writerow(USER_COLUMNS)
+            rows = csv.writer(file)
+            rows.writerow(USER_COLUMNS)
             for row in with_slips(service.id, usual(company, service.id, today)):
                 ago = row.seen_days_ago
                 seen = "" if ago is None else (today - timedelta(days=ago)).isoformat()
-                table.writerow([row.login, row.email, row.role, "true", seen])
+                rows.writerow([row.login, row.email, row.role, "true", seen])
         written.append(path)
     return written
 
 
-def let_keepers_in(names: list[str]) -> None:
+def let_keepers_in(names: Iterable[str]) -> Path:
     """The first password is a random one that nobody keeps: a keeper comes and types their own."""
-    lines = (ROOT / ".env").read_text().splitlines()
-    password = next(one.partition("=")[2] for one in lines if one.startswith("OPENBAO_ADMIN_"))
-    with httpx.Client(base_url=f"{OPENBAO}/v1/auth/userpass", trust_env=False, timeout=30) as bao:
-        login = bao.post("/login/root-admin", json={"password": password}).raise_for_status()
-        bao.headers["X-Vault-Token"] = login.json()["auth"]["client_token"]
-        inside = bao.request("LIST", "/users").raise_for_status().json()["data"]["keys"]
-        for name in set(names) - set(inside):
-            keeper = {"password": secrets.token_urlsafe(24), "token_policies": ["keeper"]}
-            bao.post(f"/users/{name}", json=keeper).raise_for_status()
+    with Door(EMERGENCY, read_env()["OPENBAO_ADMIN_PASSWORD"]) as door:
+        for name in sorted(set(names) - set(door.names())):
+            door.let_in(name, secrets.token_urlsafe(24))
+        path = LISTS / "openbao.csv"
+        path.write_text(table(door.names()), encoding="utf-8")
+        return path
 
 
 def hand_over(path: Path) -> None:
@@ -139,8 +137,7 @@ def main() -> int:
     if chosen.write:
         print(f"wrote {len(lists)} lists to {LISTS.relative_to(ROOT)}")
         return 0
-    let_keepers_in(list(usual(company, "openbao", today)))
-    for path in lists:
+    for path in [*lists, let_keepers_in(usual(company, "openbao", today))]:
         hand_over(path)
     return 0
 
