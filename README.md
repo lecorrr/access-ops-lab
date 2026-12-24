@@ -109,7 +109,7 @@ decisions, the threats that were thought of and the risks that remain.
 
 ## How it is checked
 
-- `make check`: formatting, lint, import rules, strict types, migrations and about 1,350 tests on a real
+- `make check`: formatting, lint, import rules, strict types, migrations and almost 1,400 tests on a real
   PostgreSQL. Coverage may not fall below 92% of lines and branches.
 - `make test-stack`: every connector and its stand-in from the tests keep the same promises. 93 of these
   tests run against the real Keycloak, Gitea, Mattermost, Grafana, OpenBao, restic and PostgreSQL.
