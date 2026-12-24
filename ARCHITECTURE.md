@@ -42,8 +42,8 @@ grants, approvals, results and the journal are rows. Neither copies the other, s
 Both `company/` and the runbooks are part of the image: a change in them is a deploy.
 
 **The desk compares, it does not remember to do things.** Every half hour it works out which accounts
-should exist and compares that with the ones that do. A step that failed, a password changed behind its
-back, an account made by hand: all of it shows up as a difference, with no special case for any of it.
+should exist and compares that with the ones that do. A step that failed, a role raised behind its back,
+an account made by hand: all of it shows up as a difference, with no special case for any of it.
 
 **A service without an API is not a second-class one.** What the desk would do itself becomes a task for
 a person, with the clicks written beside it. The person's word is believed until the next exported user
@@ -139,7 +139,7 @@ engineer on call is told.
 |---|---|---|
 | Server-rendered pages, no JavaScript | nothing to build, a Content-Security-Policy of `default-src 'none'` | a page reloads after every action |
 | PostgreSQL is also the queue | one thing to run, to back up and to understand; `FOR UPDATE SKIP LOCKED` | polling every few seconds |
-| The desk has no passwords | Keycloak already does second factors, lockout and sessions | with Keycloak down only the console works |
+| The desk has no passwords | Keycloak already does second factors, lockout and sessions | with Keycloak down nobody new gets in, and whoever is in stays for a quarter of an hour; the console works |
 | Rights need both the group in the token and an open grant | a grant that ran out ends the rights at once, whatever Keycloak still says | two places to look when somebody cannot enter |
 | Copies can only be added over the network | whoever takes over the runner cannot delete them | old ones are removed on the backup server's own disk |
 | No attachments in the chat | they would lie in a volume that nobody copies | people use the shared drive |
@@ -173,8 +173,9 @@ what. The emergency account lets keepers in and out and reads nothing itself.
 noticing. The library that signs people in does not check whom a token was issued by or for, and recognises
 people by email; `web/sign_in.py` closes both.
 
-**Networks** are split by what has to talk to what: `web` reaches the registers, Keycloak, OpenBao and
-nothing else of the company's; the backup server is reachable by the runner only.
+**Networks** are split by what has to talk to what. `web` reaches the registers, Keycloak, OpenBao and the
+monitoring, and neither Gitea, Mattermost and Grafana nor the backups. The backup server is reached by the
+runner and by the monitoring.
 
 ### What can go wrong
 
@@ -213,9 +214,10 @@ nothing else of the company's; the backup server is reachable by the runner only
 - `/oidc/callback/?error=x` signs a person out. A nuisance, not a hole.
 - The desk trusts Keycloak that the second factor was asked for.
 - node-exporter sees the host's files, read-only.
-- TLS ends at a proxy that is not part of the lab: on `localhost` there is none. With `DESK_URL` on
-  https the cookies become `Secure` and HSTS is sent. Django's `check --deploy` still warns about the
-  redirect to HTTPS, subdomains and the preload list; those are for whoever runs that proxy and domain.
+- TLS ends at a proxy that is not part of the lab: on `localhost` there is none, and `compose.yaml` says
+  so with `DESK_HTTPS`. Without that line the cookies are `Secure` and HSTS is sent. Django's
+  `check --deploy` still warns about the redirect to HTTPS, subdomains and the preload list; those are for
+  whoever runs that proxy and domain.
 
 Where each secret is used is in [docs/uk/runbooks/secrets.md](docs/uk/runbooks/secrets.md), and a test
 compares that list with `compose.yaml`.
