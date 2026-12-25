@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 (2026-12-25)
+
+- **On a computer that was nearly full, `make up` took the rest of the memory** and broke off halfway. Now it
+  looks first, before it builds or downloads anything. With less than 3 GiB available it starts nothing and
+  names the projects that use the memory, each with the command that stops it. What the lab has already counts,
+  so a lab that runs can be started again. `make up ANYWAY=1` starts it all the same.
+
 ## 0.2.1 (2026-12-25)
 
 What a computer with many projects showed at once, and an empty one never did:

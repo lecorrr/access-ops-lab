@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help install format check test test-db docs env images build up down logs clean \
-	clean-images running networks day who load check-stack tests-image test-stack audit deploy \
+	clean-images memory running networks day who load check-stack tests-image test-stack audit deploy \
 	rollback
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and
@@ -91,7 +91,7 @@ images: env
 build: env
 	DESK_VERSION=$(VERSION) $(COMPOSE) build web runner
 
-up: images
+up: memory images
 	@uv run stack/networks.py --renew
 	$(COMPOSE) up --detach --wait $(SERVICES)
 	uv run stack/bootstrap.py
@@ -125,6 +125,10 @@ clean-images: clean
 				docker image rm "$$image" || true; \
 			fi; \
 		done
+
+# Before anything is built: a start that runs out of memory halfway takes other programs with it.
+memory:
+	@test "$(ANYWAY)" = 1 || uv run stack/memory.py
 
 # Whoever forgets the first step learns it here, and not from the traceback of a later one.
 running:

@@ -50,6 +50,15 @@ jobs:
           done
           grep "fully subnetted" <<< "$refused"
       - run: make up
+      - name: A computer whose memory is taken starts nothing more
+        run: |
+          sed 's/^MemAvailable:.*/MemAvailable:     102400 kB/' /proc/meminfo > full
+          sudo mount --bind full /proc/meminfo
+          if make up 2> refused; then exit 1; fi
+          sudo umount /proc/meminfo
+          cat refused
+          grep -E "has [12]\.[0-9] GiB already, and only 0\.1 GiB is available" refused
+          rm full refused
       - run: make check-stack
       - run: make test-stack
       - name: Play a working day

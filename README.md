@@ -43,8 +43,9 @@ link and every command in them exists.
 ## See it work
 
 It needs Linux, Docker with Compose, [uv](https://docs.astral.sh/uv/), about 3 GB of free memory and 10 GB of
-disk. The containers have addresses from 10.184.84.0/24. If something of yours is there already, write three
-other numbers into `.env`: `SUBNET=10.184.85`.
+disk. With less memory `make up` starts nothing and names what uses it. The containers have addresses from
+10.184.84.0/24. If something of yours is there already, write three other numbers into `.env`:
+`SUBNET=10.184.85`.
 
 ```bash
 make up
