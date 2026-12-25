@@ -7,8 +7,10 @@ A computer that runs out of memory halfway through a start stops answering, or e
 have nothing to do with the lab.
 """
 
+import json
 import math
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -22,6 +24,7 @@ GIB = UNITS["GiB"]
 # A start takes 2.1 GiB at its worst moment. The rest is for whatever else the computer does.
 NEEDED = 3 * GIB
 LARGEST = 10
+PATIENCE = 60  # seconds; everything is slow on a computer without memory
 
 
 def available() -> int:
@@ -33,26 +36,61 @@ def available() -> int:
 
 
 def in_bytes(used: str) -> int:
-    """From what docker stats says: 612.5MiB, or two dashes for a container that just stopped."""
+    """What stats says: 612.5MiB, or two dashes for a container that has just stopped."""
     if used == "--":
         return 0
     found = re.fullmatch(rf"(\d+(?:\.\d+)?)({'|'.join(UNITS)})", used)
     if not found:
-        raise ValueError(f"docker stats says {used!r}, and that is no amount of memory")
+        raise ValueError(f"stats says {used!r}, and that is no amount of memory")
     return int(float(found[1]) * UNITS[found[2]])
 
 
-def used_by_containers() -> Counter[str]:
-    """What the running ones use, by the command that stops them."""
-    label = '{{.Names}}\t{{.Label "com.docker.compose.project"}}'
-    projects = dict(row.split("\t") for row in docker("ps", "--format", label).splitlines())
+def added_up(stats: str, stops: dict[str, str]) -> Counter[str]:
+    """What the containers use, by the command that stops them."""
     used = Counter[str]()
-    for row in docker("stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}").splitlines():
+    for row in stats.splitlines():
         name, usage = row.split("\t")
-        project = projects.get(name)
-        stops = f"docker compose -p {project} stop" if project else f"docker stop {name}"
-        used[stops] += in_bytes(usage.split(" / ")[0])
+        if name in stops:  # or it has started since the list was made
+            used[stops[name]] += in_bytes(usage.split(" / ")[0])
     return used
+
+
+def used_in_docker() -> Counter[str]:
+    stops = {}
+    label = '{{.Names}}\t{{.Label "com.docker.compose.project"}}'
+    for row in docker("ps", "--format", label).splitlines():
+        name, project = row.split("\t")
+        stops[name] = f"docker compose -p {project} stop" if project else f"docker stop {name}"
+    return added_up(docker("stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"), stops)
+
+
+def podman(*arguments: str) -> str:
+    """Nothing if it does not answer: the rest of the message is needed all the same."""
+    try:
+        return subprocess.run(
+            ["podman", *arguments], capture_output=True, text=True, check=True, timeout=PATIENCE
+        ).stdout
+    except FileNotFoundError:
+        return ""  # this computer has none
+    except subprocess.CalledProcessError as error:
+        why = error.stderr.strip()
+    except subprocess.TimeoutExpired:
+        why = f"no answer in {PATIENCE} seconds"
+    print(f"podman {arguments[0]}: {why}", file=sys.stderr)
+    return ""
+
+
+def used_in_podman() -> Counter[str]:
+    """What systemd runs there it also starts again, so it has to be the one that stops it."""
+    stops = {}
+    for container in json.loads(podman("ps", "--format", "json") or "[]"):
+        name = container["Names"][0]
+        unit = (container["Labels"] or {}).get("PODMAN_SYSTEMD_UNIT")
+        stops[name] = f"systemctl --user stop {unit}" if unit else f"podman stop {name}"
+    if not stops:
+        return Counter()
+    usage = "{{.Name}}\t{{.MemUsageBytes}}"
+    return added_up(podman("stats", "--no-stream", "--format", usage), stops)
 
 
 def refusal(free: int, own: int, others: Counter[str]) -> str:
@@ -67,13 +105,15 @@ def refusal(free: int, own: int, others: Counter[str]) -> str:
         ]
     else:
         lines = [f"{needs}, and {left}", f"Nothing was started. {short}."]
-    named = [(size, stops) for stops, size in others.most_common(LARGEST) if size]
+    named = others.most_common(LARGEST)
     if named:
         # Not said of a single container: one that was started with --rm loses its data.
         lines.append("What others use, and what stops them. A stopped project keeps its data:")
-        lines += [f"  {size / GIB:4.1f} GiB  {stops}" for size, stops in named]
+        lines += [f"  {size / GIB:4.1f} GiB  {stops}" for stops, size in named]
+    if rest := others.total() - sum(size for _, size in named):
+        lines.append(f"  {rest / GIB:4.1f} GiB  in {len(others) - len(named)} smaller ones")
     lines += [
-        "Programs outside Docker, the largest first: ps -eo rss,comm --sort=-rss | head",
+        "All programs, the largest first: ps -eo rss,comm --sort=-rss | head",
         "To start the lab all the same: make up ANYWAY=1",
     ]
     return "\n".join(lines)
@@ -85,11 +125,11 @@ def main() -> int:
     free = available()
     if free >= NEEDED:
         return 0
-    others = used_by_containers()
+    others = used_in_docker()
     own = others.pop(f"docker compose -p {LAB} stop", 0)
     if free + own >= NEEDED:
         return 0
-    print(refusal(free, own, others), file=sys.stderr)
+    print(refusal(free, own, others + used_in_podman()), file=sys.stderr)
     return 1
 
 

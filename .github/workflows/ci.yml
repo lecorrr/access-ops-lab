@@ -50,14 +50,23 @@ jobs:
           done
           grep "fully subnetted" <<< "$refused"
       - run: make up
-      - name: A computer whose memory is taken starts nothing more
+      - name: A computer whose memory is taken starts nothing more, and says what takes it
         run: |
+          # Podman knows what a container uses only if systemd keeps a session for the user.
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus
+          timeout 60 sh -c 'until [ -S "$XDG_RUNTIME_DIR/bus" ]; do sleep 1; done'
+          docker export access-ops-lab-front-1 | podman import - for-podman
+          podman run --detach --network none --name in-podman for-podman \
+            sh -c "dd if=/dev/zero bs=300M count=1 | sleep 600"
           sed 's/^MemAvailable:.*/MemAvailable:     102400 kB/' /proc/meminfo > full
           sudo mount --bind full /proc/meminfo
           if make up 2> refused; then exit 1; fi
           sudo umount /proc/meminfo
           cat refused
           grep -E "has [12]\.[0-9] GiB already, and only 0\.1 GiB is available" refused
+          grep "0\.3 GiB  podman stop in-podman" refused
+          podman rm --force --time 0 in-podman
           rm full refused
       - run: make check-stack
       - run: make test-stack

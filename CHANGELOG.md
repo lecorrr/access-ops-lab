@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 (2026-12-25)
+
+- **Without enough memory, `make up` names what runs in Podman as well.** It knew only Docker's projects, so
+  on a computer that has both it could leave out the largest. A container that systemd runs comes with
+  `systemctl --user stop`: after `podman stop` systemd would start it again.
+- That list has ten rows. What does not fit is added up in one more, instead of missing without a word.
+
 ## 0.2.2 (2026-12-25)
 
 - **On a computer that was nearly full, `make up` took the rest of the memory** and broke off halfway. Now it
