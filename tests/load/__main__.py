@@ -26,7 +26,10 @@ def main() -> int:
     print()
     for promise in load.broken:
         print(f"не дотримано: {promise}", file=sys.stderr)
-    print(f"У лабораторії лишилося {size} людей. Почати знову з 34: make clean, make up.")
+    print(
+        f"У лабораторії лишилося {size} людей. Чат приймає лише 250, тому перед make day чи"
+        " make test-stack почніть знову з 34: make clean, make up."
+    )
     return 1 if load.broken else 0
 
 

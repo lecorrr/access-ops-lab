@@ -119,7 +119,8 @@ decisions, the threats that were thought of and the risks that remain.
 - `make check-stack`: each configuration file is read by the program it is for, and every one of the 26
   alerts has a case where it fires and one where it does not.
 - `make day`: the whole, as above.
-- `make load`: hundreds of people at once, [below](#how-much-it-takes).
+- `make load`: hundreds of people at once, [below](#how-much-it-takes). They fill the chat, whose free
+  edition takes 250, so `make day` and `make test-stack` want `make clean` and `make up` after it.
 - [The pipeline](.github/workflows/ci.yml) runs all of it, plus a live restore, a deploy and a rollback.
 
 ## How much it takes
