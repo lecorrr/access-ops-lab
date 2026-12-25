@@ -15,6 +15,10 @@ What a computer with many projects showed at once, and an empty one never did:
 
 The pipeline starts the lab without free addresses now, and gives the load test few open files.
 
+One run of `make load` also met the check of all services that comes every half hour. **An order from the
+pages was refused while a duty was at work on the same service**, and with 2,000 people that takes a while.
+Now it waits for its turn.
+
 To upgrade: `make up` first, then `make deploy` as before. The first one stops everything once, because
 Compose would move the running containers into the new networks without their names. The data stays. Until
 that is done, a deploy, a restore and a change of secrets refuse to begin.

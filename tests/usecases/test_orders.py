@@ -5,9 +5,9 @@ import pytest
 from accessops.core.access import Account
 from accessops.registers.models import Finding, Grant, Notice, Order, OrderKind
 from accessops.usecases import orders
-from accessops.usecases.base import CONSOLE, DESK_CHANNEL, DeskError, NotAllowed
+from accessops.usecases.base import CONSOLE, DESK_CHANNEL, DeskError, NotAllowed, lock_key
 from accessops.usecases.people import SyncRefused
-from tests.world import DEVELOPER, OPERATOR, SECURITY, SELLER, World
+from tests.world import DEVELOPER, OPERATOR, SECURITY, SELLER, World, another_connection
 
 
 def place(world: World, kind: OrderKind, service: str = "", subject: str = "") -> Order:
@@ -129,6 +129,45 @@ def test_an_order_cut_off_by_a_crash_is_closed_by_the_next_run(settled: World) -
     assert carry_out(settled) == 0
     order.refresh_from_db()
     assert (order.status, order.result) == ("failed", "запуск обірвався")
+
+
+@pytest.mark.parametrize(
+    ("kind", "lock"),
+    [
+        (OrderKind.CLOSE_FOUND, "accounts code"),
+        (OrderKind.RESET_PASSWORD, "accounts code"),
+        (OrderKind.CONFIRM_CLOSURES, "accounts code"),
+        (OrderKind.ROTATE, "accounts code"),
+        (OrderKind.BACK_UP, "backup code"),
+        (OrderKind.DRILL, "restore drill"),
+    ],
+)
+def test_an_order_waits_for_a_duty_that_has_the_service_and_holds_up_no_other(
+    settled: World, kind: OrderKind, lock: str
+) -> None:
+    """With two thousand people a check of the service takes a while, every half hour."""
+    settled.code.add_by_hand(Account("x9", "backdoor", "", "admin", active=True))
+    settled.reconcile("code")
+    place(settled, OrderKind.BACK_UP, "code")
+    carry_out(settled)
+    subject = {
+        OrderKind.CLOSE_FOUND: str(Finding.objects.get(subject="backdoor").pk),
+        OrderKind.RESET_PASSWORD: DEVELOPER,
+        OrderKind.ROTATE: "code-desk",
+    }
+    order = place(settled, kind, "code", subject.get(kind, ""))
+    other = place(settled, OrderKind.RESET_PASSWORD, "login", OPERATOR)
+    with another_connection() as cursor:
+        cursor.execute("SELECT pg_advisory_lock(%s)", [lock_key(lock)])
+        assert carry_out(settled) == 1
+        order.refresh_from_db()
+        other.refresh_from_db()
+        assert (order.status, order.result, other.status) == ("waiting", "", "done")
+        cursor.execute("SELECT pg_advisory_unlock(%s)", [lock_key(lock)])
+    assert not Notice.objects.filter(text__startswith="Не вдалося")
+    assert carry_out(settled) == 1
+    order.refresh_from_db()
+    assert order.status == "done"
 
 
 @pytest.mark.parametrize(

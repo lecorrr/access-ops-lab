@@ -97,9 +97,9 @@ is not so (import-linter, `pyproject.toml`).
 | `orders` | 2 s | what operators asked for on the pages |
 | `duties` | 15 s | the controls that are due |
 
-They are separate, so a long backup delays neither an alert nor an order. A loop that dies or hangs stops
-the process, and its age is a metric. Work that a restart broke off is reported as broken off and is never
-silently repeated.
+They are separate, so a long backup delays neither an alert nor an order. Only an order for the very service
+that a duty is at work on waits until that is over. A loop that dies or hangs stops the process, and its age
+is a metric. Work that a restart broke off is reported as broken off and is never silently repeated.
 
 ### Messages
 

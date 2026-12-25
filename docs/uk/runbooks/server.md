@@ -115,8 +115,12 @@ sudo scripts/server-access.sh out artur.zinchenko
    ```bash
    docker compose exec runner accessops back-up gitea
    git pull
+   uv run stack/networks.py
    docker compose up --detach --wait gitea
    ```
+
+   Третя команда здебільшого мовчить. Якщо вона каже, що мережі мають тепер інші адреси, замість
+   останньої виконайте `make up`: тоді все зупиняється один раз.
 
 4. Увійдіть у сервіс самі. Потім «Перевірки», «Доступи відповідають реєстру», «Запустити зараз»:
    служба теж має в нього ввійти.

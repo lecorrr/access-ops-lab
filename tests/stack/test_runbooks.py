@@ -74,6 +74,18 @@ def test_a_command_that_does_not_exist_is_noticed(command: str) -> None:
     assert wrong_with(shlex.split(command))
 
 
+def test_after_new_code_an_instruction_looks_at_the_networks_first() -> None:
+    """Compose would move what runs into changed ones, and then nobody finds anybody."""
+    next_commands = {
+        block.split("git pull\n", 1)[1].split("\n")[0].strip()
+        for path in RUNBOOKS
+        for _, block in BLOCK.findall(path.read_text())
+        if "git pull\n" in block
+    }
+    assert next_commands
+    assert next_commands <= {"make up", "make deploy", "uv run stack/networks.py"}
+
+
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda path: path.name)
 def test_a_link_in_a_document_leads_somewhere(document: Path) -> None:
     text = document.read_text()

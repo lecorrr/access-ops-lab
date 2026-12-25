@@ -66,19 +66,25 @@ def carry_out(company: Company, outside: Outside, clock: Clock) -> int:
             )
             waiting = Order.objects.filter(status=Order.Status.WAITING).order_by("asked_at", "id")
             for order in list(waiting):
-                _carry_out_one(order, company, outside, clock)
-                done += 1
+                done += _carry_out_one(order, company, outside, clock)
     except Busy:
         log.info("another runner has the orders")
     return done
 
 
-def _carry_out_one(order: Order, company: Company, outside: Outside, clock: Clock) -> None:
+def _carry_out_one(order: Order, company: Company, outside: Outside, clock: Clock) -> bool:
+    """Say whether it is over. If not, a duty has the service now, and the order waits on."""
     order.status = Order.Status.RUNNING
     order.save(update_fields=["status"])
     try:
         order.result = _do(order, _who_asked(order, company, clock()), company, outside, clock)
         order.status = Order.Status.DONE
+    except Busy:
+        # Whatever is ordered takes its lock before it changes anything, so it can begin again.
+        # The monitoring says when an order has waited for too long.
+        order.status = Order.Status.WAITING
+        order.save(update_fields=["status"])
+        return False
     except (OutsideError, DeskError) as error:
         order.result, order.status = str(error), Order.Status.FAILED
     except Exception as error:
@@ -92,6 +98,7 @@ def _carry_out_one(order: Order, company: Company, outside: Outside, clock: Cloc
         what = " ".join(filter(None, [order.get_kind_display(), order.service]))
         reader = DESK_CHANNEL if order.asked_by == CONSOLE.login else order.asked_by
         tell(reader, f"Не вдалося: {what}. {order.result}", order.finished_at)
+    return True
 
 
 def _who_asked(order: Order, company: Company, now: datetime) -> Actor:

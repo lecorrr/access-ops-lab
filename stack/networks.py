@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Fail when a network of the lab has other addresses than compose.yaml gives it.
+"""Does every network of the lab have the addresses that compose.yaml gives it?
 
-It is so in a lab from before 0.2.1, and after a change of SUBNET in .env. Compose would move the
-running containers into the new networks without their names and call that a success, and then
-nobody finds anybody. Everything has to stop once instead, which --renew sees to. The data stays.
+    uv run stack/networks.py             names those that have others, and fails
+    uv run stack/networks.py --renew     takes the lab down if there are any; make up begins so
+
+A lab from before 0.2.1 has others, and so has one after a change of SUBNET in .env. Compose would
+move the running containers into the new networks without their names and call that a success, and
+then nobody finds anybody. So everything has to stop once. The data stays.
 """
 
 import argparse
@@ -47,8 +50,10 @@ def outdated() -> list[str]:
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--renew", action="store_true", help="take the lab down, if it is so")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--renew", action="store_true")
     renew = parser.parse_args(arguments).renew
     names = outdated()
     if not names:
