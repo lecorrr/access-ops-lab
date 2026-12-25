@@ -11,6 +11,8 @@ What a computer with many projects showed at once, and an empty one never did:
   what to do.
 - **`make load` needed more open files than a terminal on a desktop allows**, which is 1,024. It asks for
   what it needs now.
+- **A `make load` that was broken off could cost an hour the next time**: the first passwords that it had read
+  were lost, and everybody needed a new one. It writes each of them down now.
 - A `.env` that somebody has begun by hand is closed to everybody else before secrets go into it.
 
 The pipeline starts the lab without free addresses now, and gives the load test few open files.

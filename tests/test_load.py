@@ -7,12 +7,16 @@ import resource
 import socket
 from collections.abc import Iterator
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from accessops.core.logins import LOGIN
-from tests.day.lab import ROOT
+from tests.day.lab import ROOT, Lab
+from tests.day.people import Memory
+from tests.day.story import Story
 from tests.load.crowd import grown
+from tests.load.scenes import Load
 from tests.load.visits import (
     EVERYBODY,
     OPERATORS,
@@ -101,6 +105,29 @@ def test_a_crowd_asks_for_as_many_connections_as_it_keeps(terminal: int) -> None
 def test_a_crowd_that_is_too_large_for_the_terminal_does_not_begin(terminal: int) -> None:
     with pytest.raises(SystemExit, match=f"{terminal} at most"):
         allow_connections(terminal)
+
+
+def test_a_crowd_that_is_interrupted_at_the_door_loses_no_password(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An envelope opens only once, and new passwords for two thousand people take an hour."""
+    lab = Lab()
+    monkeypatch.setattr(lab, "table", lambda question: [["ann"], ["bob"], ["cid"]])
+    load = Load(lab, Story(lab.company.about.timezone), Memory(tmp_path / "day.json"), 3)
+
+    def open_envelope(login: str) -> str:
+        if login == "cid":
+            raise KeyboardInterrupt
+        return f"for {login}"
+
+    monkeypatch.setattr(load.door, "first_password", open_envelope)
+    with pytest.raises(KeyboardInterrupt):
+        load.everybody_signs_in()
+    load.close()
+    lab.http.close()
+    next_time = Memory(tmp_path / "day.json")
+    kept = [next_time.get(login, "password") for login in ("ann", "bob", "cid")]
+    assert kept == ["for ann", "for bob", ""]
 
 
 def test_unfinished_requests_hold_their_places_until_the_scene_is_over() -> None:

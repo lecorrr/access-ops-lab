@@ -103,15 +103,16 @@ class Load:
         self.story.scene(f"Входять {len(self.people)} людей, по {AT_ONCE} одночасно")
         new = [who.login for who in self.people if not self.memory.get(who.login, "password")]
         began = time.monotonic()
-        first = {login: self.door.first_password(login) for login in new}
-        if first:
+        for login in new:
+            # An envelope opens only once. What was in it is written down before the next one, so
+            # that a test which is broken off here can begin again without new passwords for all.
+            self.memory.put(login, "password", self.door.first_password(login))
+        if new:
             took = time.monotonic() - began
-            self.story.tell(f"перших паролів видано: {len(first)} за {took:.0f} с")
+            self.story.tell(f"перших паролів видано: {len(new)} за {took:.0f} с")
         began = time.monotonic()
         with ThreadPoolExecutor(AT_ONCE) as pool:
-            looks = list(
-                pool.map(lambda who: _signs_in(who, first.get(who.login, "")), self.people)
-            )
+            looks = list(pool.map(_signs_in, self.people))
         self._tell(looks, time.monotonic() - began, "входів")
         self._promises(not _problems(looks), f"увійшли всі {_problems(looks)}".strip())
 
@@ -233,10 +234,10 @@ def _problems(looks: Sequence[Look]) -> str:
     return ", ".join(f"{problem}: {count}" for problem, count in kinds.most_common(5))
 
 
-def _signs_in(who: Colleague, first_password: str) -> Look:
+def _signs_in(who: Colleague) -> Look:
     started = time.perf_counter()
     try:
-        problem = "" if who.sign_in(first_password) else "refused"
+        problem = "" if who.sign_in() else "refused"
     except (Refused, httpx.HTTPError) as error:
         problem = f"{type(error).__name__}: {error}"[:200]
     return Look("sign-in", time.perf_counter() - started, problem)

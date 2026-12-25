@@ -127,7 +127,8 @@ decisions, the threats that were thought of and the risks that remain.
 `make load` hires people through the HR table until the company has 250, and `make load PEOPLE=2000` goes up
 to 2,000. All of them sign in and read pages at the same time, 200 visitors begin a request and never finish
 it, and 500 alerts arrive together. Measured on one machine with four processors and 16 GB, which runs the
-services, the desk and the visitors.
+services, the desk and the visitors. From 34 people to 2,000 it takes 18 minutes, and the visitors take
+1.5 GB of memory beside what the lab has.
 
 | | 35 people | 250 people | 2,000 people |
 |---|---|---|---|
