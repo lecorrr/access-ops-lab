@@ -53,6 +53,7 @@ have_images() { # VERSION
 
 [ $# -eq 1 ] || die "say which version, or --back"
 [ -f .env ] || die "there is no .env, so nothing runs here yet: make up"
+uv run stack/networks.py || exit 1 # and it has said what to do
 running=$(setting DESK_VERSION)
 running=${running:-dev}
 

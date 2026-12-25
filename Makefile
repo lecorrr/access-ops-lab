@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install format check test test-db docs env images build up down logs clean \
-	clean-images day who load check-stack tests-image test-stack audit deploy rollback
+	clean-images running networks day who load check-stack tests-image test-stack audit deploy \
+	rollback
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and
 # pytest plugins ahead of the virtual environment's.
@@ -91,6 +92,7 @@ build: env
 	DESK_VERSION=$(VERSION) $(COMPOSE) build web runner
 
 up: images
+	@uv run stack/networks.py --renew
 	$(COMPOSE) up --detach --wait $(SERVICES)
 	uv run stack/bootstrap.py
 	@# Not something the runner does at its start: there an empty repository in the place of a
@@ -124,16 +126,24 @@ clean-images: clean
 			fi; \
 		done
 
-day:
+# Whoever forgets the first step learns it here, and not from the traceback of a later one.
+running:
+	@test "$$($(COMPOSE) ps --status running --quiet web runner 2> /dev/null | wc -l)" -eq 2 \
+		|| { echo "The lab is not running. Start it first: make up" >&2; exit 1; }
+
+networks:
+	@uv run stack/networks.py
+
+day: running
 	@uv run --env-file .env python -m tests.day
 
 who:
 	@uv run python -m tests.day --who $(WHO)
 
-load:
+load: running
 	@uv run --env-file .env python -m tests.load $(PEOPLE)
 
-check-stack: env
+check-stack: env networks
 	$(COMPOSE) --profile tests config --quiet
 	docker build --check --quiet .
 	$(COMPOSE) run --rm --no-deps -T --entrypoint promtool prometheus \
@@ -152,7 +162,7 @@ check-stack: env
 tests-image:
 	$(COMPOSE) --profile tests build stack-tests
 
-test-stack: tests-image
+test-stack: running networks tests-image
 	$(COMPOSE) --profile tests run --rm -T stack-tests
 
 deploy: build

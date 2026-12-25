@@ -1,6 +1,6 @@
 [project]
 name = "access-ops-lab"
-version = "0.2.0"
+version = "0.2.1"
 description = "Who has access to what, what it costs, when it runs out and whether the backup restores: the operations desk of a small product company"
 readme = "README.md"
 license = "MIT"

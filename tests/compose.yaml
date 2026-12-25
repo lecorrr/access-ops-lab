@@ -10,6 +10,7 @@ services:
       POSTGRES_PASSWORD: only-for-tests
     tmpfs: ["/var/lib/postgresql"]
     ports: ["127.0.0.1:5440:5432"]
+    network_mode: bridge # the one that every Docker has: it may have no addresses left for another
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 1s

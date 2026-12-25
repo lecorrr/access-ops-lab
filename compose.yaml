@@ -545,11 +545,15 @@ volumes:
 # Who can reach whom. The pages see the front, the tables of the desk, the sign-in service, the
 # envelopes and the monitoring, which has to reach them. They share no network with the other
 # services, not even the one these reach PostgreSQL by. The front sees the pages and nothing else.
+#
+# Docker has about thirty ranges of addresses to give away, and on a computer with many projects
+# none is left, so these bring their own. They are private ones, because Keycloak lets nobody from
+# elsewhere in without HTTPS. SUBNET in .env puts others in the place of the first three numbers.
 networks:
-  databases:
-  registers:
-  services:
-  pages:
-  entrance:
-  backups:
-  watch:
+  databases: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.0/27" }] } }
+  registers: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.32/27" }] } }
+  services: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.64/27" }] } }
+  pages: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.96/27" }] } }
+  entrance: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.128/27" }] } }
+  backups: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.160/27" }] } }
+  watch: { ipam: { config: [{ subnet: "${SUBNET:-10.184.84}.192/27" }] } }

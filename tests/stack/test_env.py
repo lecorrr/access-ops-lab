@@ -55,6 +55,12 @@ def test_the_example_names_everything_and_holds_no_value() -> None:
     assert sorted(named) == sorted(f"{name}=" for name in expected)
 
 
+def test_the_example_names_the_addresses_that_the_networks_have() -> None:
+    [named] = re.findall(r"^#SUBNET=(.+)$", (ROOT / ".env.example").read_text(), re.MULTILINE)
+    used = re.findall(r"\$\{SUBNET:-(.+?)\}", (ROOT / "compose.yaml").read_text())
+    assert set(used) == {named}
+
+
 def rows(section: str) -> dict[str, set[str]]:
     """The first and the last column of a table in the list of secrets, only what is `quoted`."""
     text = (ROOT / "docs/uk/runbooks/secrets.md").read_text()
@@ -93,10 +99,24 @@ def test_every_secret_can_be_changed_or_says_why_not() -> None:
 
 def test_what_the_compose_file_asks_for_is_made_by_somebody() -> None:
     asked = set(re.findall(r"\$\{([A-Z_]+)", (ROOT / "compose.yaml").read_text()))
-    # The first is written by the bootstrap, the second by a deploy.
-    made = set(make_env.GENERATED) | {new_secrets.HOOK, "DESK_VERSION"}
+    # The first is written by the bootstrap, the second by a deploy, the third by a person.
+    made = set(make_env.GENERATED) | {new_secrets.HOOK, "DESK_VERSION", "SUBNET"}
     assert made - asked == {"GITEA_ADMIN_PASSWORD", "MATTERMOST_ADMIN_PASSWORD"}
     assert asked <= made
+
+
+def test_a_file_begun_by_hand_gets_the_secrets_and_lets_nobody_else_read_them(
+    env_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(make_env, "ENV_FILE", env_file)
+    env_file.write_text("GITEA_ADMIN_PASSWORD=old\nSUBNET=10.0.0")  # some editors end it so
+    env_file.chmod(0o664)
+    for _ in range(2):
+        assert make_env.main() == 0
+        assert env_file.stat().st_mode & 0o777 == 0o600
+        env = bootstrap.read_env()
+        assert env.keys() == {"SUBNET", *make_env.GENERATED}
+        assert (env["SUBNET"], env["GITEA_ADMIN_PASSWORD"]) == ("10.0.0", "old")
 
 
 def test_a_change_touches_one_line_and_nobody_else_can_read_the_file(env_file: Path) -> None:

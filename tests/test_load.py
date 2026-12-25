@@ -3,7 +3,9 @@
 import csv
 import math
 import re
+import resource
 import socket
+from collections.abc import Iterator
 from datetime import date
 
 import pytest
@@ -11,7 +13,16 @@ import pytest
 from accessops.core.logins import LOGIN
 from tests.day.lab import ROOT
 from tests.load.crowd import grown
-from tests.load.visits import EVERYBODY, OPERATORS, UNFINISHED, Look, Waits, share_of, unfinished
+from tests.load.visits import (
+    EVERYBODY,
+    OPERATORS,
+    UNFINISHED,
+    Look,
+    Waits,
+    allow_connections,
+    share_of,
+    unfinished,
+)
 
 SINCE = date(2026, 12, 28)
 
@@ -66,6 +77,30 @@ def test_the_shares_of_the_pages_are_shares_of_a_hundred(pages: dict[str, int]) 
     assert {word for page in pages for word in re.findall(r"{(\w+)}", page)} <= {
         "service", "me", "somebody",
     }  # fmt: skip
+
+
+@pytest.fixture
+def terminal() -> Iterator[int]:
+    """One that lets a program open 256 files at once, and how many it may ask for."""
+    allowed, most = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, most))
+    yield most
+    resource.setrlimit(resource.RLIMIT_NOFILE, (allowed, most))
+
+
+def test_a_crowd_asks_for_as_many_connections_as_it_keeps(terminal: int) -> None:
+    allow_connections(300)
+    with socket.create_server(("127.0.0.1", 0), backlog=300) as server:
+        address = f"http://127.0.0.1:{server.getsockname()[1]}"
+        with unfinished(address, 300):
+            pass
+    allow_connections(10)
+    assert resource.getrlimit(resource.RLIMIT_NOFILE)[0] > 300, "never fewer than before"
+
+
+def test_a_crowd_that_is_too_large_for_the_terminal_does_not_begin(terminal: int) -> None:
+    with pytest.raises(SystemExit, match=f"{terminal} at most"):
+        allow_connections(terminal)
 
 
 def test_unfinished_requests_hold_their_places_until_the_scene_is_over() -> None:

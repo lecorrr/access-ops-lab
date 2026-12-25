@@ -71,15 +71,22 @@ def read(path: Path) -> dict[str, str]:
 def main() -> int:
     present = read(ENV_FILE)
     missing = [name for name in GENERATED if not present.get(name)]
-    if not missing:
-        print(f"{ENV_FILE.name} already has everything")
-        return 0
     # Created with the narrow mode from the start, not narrowed after the secrets are in it.
-    descriptor = os.open(ENV_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    with os.fdopen(descriptor, "a") as env:
+    descriptor = os.open(ENV_FILE, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(descriptor, "a+") as env:
+        # A file that somebody has begun by hand, with a SUBNET for instance, may be open to all and
+        # end in the middle of a line.
+        os.fchmod(descriptor, 0o600)
+        env.seek(0)
+        written = env.read()
+        if written and not written.endswith("\n"):
+            env.write("\n")
         for name in missing:
             env.write(f"{name}={GENERATED[name]()}\n")
-    print(f"{ENV_FILE.name}: wrote {len(missing)} secrets")
+    if missing:
+        print(f"{ENV_FILE.name}: wrote {len(missing)} secrets")
+    else:
+        print(f"{ENV_FILE.name} already has everything")
     return 0
 
 

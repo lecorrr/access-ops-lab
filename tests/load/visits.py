@@ -2,6 +2,7 @@
 
 import math
 import random
+import resource
 import socket
 import threading
 import time
@@ -119,6 +120,21 @@ def visit(
         wait(stays, timeout=seconds, return_when=FIRST_EXCEPTION)
         closing.set()
     return [one for looks in stays for one in looks.result()]
+
+
+def allow_connections(count: int) -> None:
+    """Ask for more than the 1,024 open files that a terminal on a desktop begins with.
+
+    Every program may do that, up to a second limit, which is far higher.
+    """
+    needed = count + 100  # with what is open anyway
+    allowed, most = resource.getrlimit(resource.RLIMIT_NOFILE)
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (max(allowed, needed), most))
+    except ValueError:
+        raise SystemExit(
+            f"this needs {count} connections, and the terminal allows {most} at most: ulimit -Hn"
+        ) from None
 
 
 @contextmanager

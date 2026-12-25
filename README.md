@@ -43,7 +43,8 @@ link and every command in them exists.
 ## See it work
 
 It needs Linux, Docker with Compose, [uv](https://docs.astral.sh/uv/), about 3 GB of free memory and 10 GB of
-disk.
+disk. The containers have addresses from 10.184.84.0/24. If something of yours is there already, write three
+other numbers into `.env`: `SUBNET=10.184.85`.
 
 ```bash
 make up
@@ -111,7 +112,7 @@ decisions, the threats that were thought of and the risks that remain.
 
 ## How it is checked
 
-- `make check`: formatting, lint, import rules, strict types, migrations and more than 1,450 tests on a real
+- `make check`: formatting, lint, import rules, strict types, migrations and more than 1,500 tests on a real
   PostgreSQL. Coverage may not fall below 92% of lines and branches.
 - `make test-stack`: every connector and its stand-in from the tests keep the same promises. 93 of these
   tests run against the real Keycloak, Gitea, Mattermost, Grafana, OpenBao, restic and PostgreSQL.

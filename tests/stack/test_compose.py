@@ -1,5 +1,8 @@
 """What every container of the lab has to observe, and who can reach whom."""
 
+import re
+from ipaddress import IPv4Network
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +45,46 @@ def test_nothing_listens_beyond_this_machine(name: str) -> None:
 def test_an_image_is_ours_or_pinned(name: str) -> None:
     image = SERVICES[name]["image"]
     assert image.startswith("access-ops-lab/") or "@sha256:" in image
+
+
+def ranges(file: str) -> dict[str, IPv4Network]:
+    """The addresses that each network brings along when .env says nothing about them."""
+    networks: dict[str, Any] = yaml.safe_load((ROOT / file).read_text()).get("networks", {})
+    return {
+        name: IPv4Network(re.sub(r"\$\{\w+:-(.+?)\}", r"\1", one["ipam"]["config"][0]["subnet"]))
+        for name, one in networks.items()
+        if one
+    }
+
+
+@pytest.mark.parametrize("file", ["compose.yaml", "tests/compose.yaml"])
+def test_no_network_needs_addresses_from_docker(file: str) -> None:
+    """It has thirty ranges to give away, and a computer with many projects has none left."""
+    services = yaml.safe_load((ROOT / file).read_text())["services"].values()
+    asked_for = {
+        name
+        for service in services
+        if "network_mode" not in service
+        for name in service.get("networks", ["default"])
+    }
+    assert asked_for <= set(ranges(file))
+
+
+def test_the_networks_stay_out_of_each_others_way_and_have_room() -> None:
+    found = ranges("compose.yaml")
+    assert not [pair for pair in combinations(found, 2) if found[pair[0]].overlaps(found[pair[1]])]
+    for name, addresses in found.items():
+        members = sum(name in networks(service) for service in SERVICES)
+        gateway, commands = 1, 10  # `docker compose run` starts a container for each of them
+        assert len(list(addresses.hosts())) >= members + gateway + commands, name
+
+
+def test_the_addresses_are_private_ones() -> None:
+    """Keycloak lets nobody from anywhere else in without HTTPS, which the lab does not have."""
+    private = [IPv4Network(one) for one in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+    found = ranges("compose.yaml")
+    assert found
+    assert all(any(one.subnet_of(block) for block in private) for one in found.values())
 
 
 def test_the_pages_reach_only_what_they_work_with() -> None:

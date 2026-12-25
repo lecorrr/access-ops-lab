@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.1 (2026-12-25)
+
+What a computer with many projects showed at once, and an empty one never did:
+
+- **The lab did not start where other projects had taken all the addresses that Docker gives away.** That is
+  after about thirty networks, and the lab asked for seven more. Its networks bring their own addresses now,
+  from 10.184.84.0/24, and `SUBNET` in `.env` changes them. The database of the tests needs no network.
+- **`make load` and `make day` answered with a traceback** when the lab was not running. Now they say so, and
+  what to do.
+- **`make load` needed more open files than a terminal on a desktop allows**, which is 1,024. It asks for
+  what it needs now.
+- A `.env` that somebody has begun by hand is closed to everybody else before secrets go into it.
+
+The pipeline starts the lab without free addresses now, and gives the load test few open files.
+
+To upgrade: `make up` first, then `make deploy` as before. The first one stops everything once, because
+Compose would move the running containers into the new networks without their names. The data stays. Until
+that is done, a deploy, a restore and a change of secrets refuse to begin.
+
 ## 0.2.0 (2026-12-24)
 
 `make load` fills the company up to 250 people, or 2,000. All of them sign in and read at once, others begin

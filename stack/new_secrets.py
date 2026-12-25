@@ -15,6 +15,7 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 
+import networks
 from bootstrap import (
     GITEA,
     GRAFANA,
@@ -187,6 +188,8 @@ def main() -> int:
     names = {*CHANGES, HOOK} if chosen.all else set(chosen.names)
     for name in sorted(names - {*CHANGES, HOOK}):
         parser.error(f"{name}: {BY_HAND.get(name, 'there is no such value in .env')}")
+    if networks.main([]):
+        return 1
     return 1 if change_all(names) else 0
 
 

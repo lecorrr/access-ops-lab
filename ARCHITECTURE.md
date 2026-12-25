@@ -196,7 +196,10 @@ people by email; `web/sign_in.py` closes both.
 **Networks** are split by what has to talk to what. `front` is the only way in for people, and it reaches
 the pages and nothing else. `web` reaches the registers, Keycloak, OpenBao and the monitoring, and neither
 Gitea, Mattermost and Grafana nor the backups. The backup server is reached by the runner and by the
-monitoring.
+monitoring. All of them bring their own addresses, because Docker runs out of those that it gives away. When
+the addresses change, everything has to stop once: Compose would move the running containers into the new
+networks without their names. `make up` sees to that, and until it has, a deploy, a restore and a change of
+secrets refuse to begin.
 
 ### What can go wrong
 

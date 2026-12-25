@@ -25,6 +25,7 @@ die() {
 # A deploy or a second restore would pull the same containers from under this one.
 exec 9<stack
 flock --nonblock 9 || die "another restore or a deploy is running"
+uv run stack/networks.py || exit 1 # and it has said what to do
 
 know() { # SERVICE: which containers use it, and which database it lives in
   service=$1

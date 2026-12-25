@@ -43,6 +43,12 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: make install
+      - name: Other projects have taken every address that Docker gives away
+        run: |
+          for number in $(seq 100); do
+            refused=$(docker network create "other-$number" 2>&1) || break
+          done
+          grep "fully subnetted" <<< "$refused"
       - run: make up
       - run: make check-stack
       - run: make test-stack
@@ -59,8 +65,8 @@ jobs:
           make rollback
       - name: Change every secret of a running lab
         run: uv run stack/new_secrets.py --all
-      - name: More people, all at once, and a flood of alerts
-        run: make load PEOPLE=60
+      - name: More people, all at once, and a flood of alerts, from a terminal with few open files
+        run: ulimit -Sn 256 && make load PEOPLE=60
       - name: The lab leaves nothing behind, and deleting it once more is no error
         run: |
           make down clean-images
