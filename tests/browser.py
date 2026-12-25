@@ -15,6 +15,7 @@ import httpx
 REDIRECTS = 20
 BLOCKS = ("section", "tr", "li")
 SILENT = ("script", "style")
+CODE_SECONDS = 30  # a one-time code is shown for as long as this
 
 
 @dataclass(slots=True)
@@ -204,7 +205,8 @@ class _Reader(HTMLParser):
 def one_time_code(secret: bytes, at: float | None = None) -> str:
     """RFC 6238 with the usual settings: SHA-1, six digits, thirty seconds."""
     moment = time.time() if at is None else at
-    digest = hmac.new(secret, struct.pack(">Q", int(moment // 30)), hashlib.sha1).digest()
+    step = int(moment // CODE_SECONDS)
+    digest = hmac.new(secret, struct.pack(">Q", step), hashlib.sha1).digest()
     start = digest[-1] & 15
     number = struct.unpack(">I", digest[start : start + 4])[0] & 0x7FFFFFFF
     return f"{number % 1_000_000:06d}"

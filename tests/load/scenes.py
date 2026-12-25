@@ -96,11 +96,22 @@ class Load:
         self._promises(self._written() == before, "у журналі й завданнях нічого не додалося")
 
     def everybody_signs_in(self) -> None:
-        working = "SELECT login FROM people WHERE closes_at IS NULL ORDER BY id"
+        working = self.lab.table(
+            "SELECT login, login IN (SELECT actor FROM journal_entries WHERE action = 'signed_in')"
+            " FROM people WHERE closes_at IS NULL ORDER BY id"
+        )
+        # Whoever runs the lab may have signed in as one of them, and keeps that password.
+        own = [
+            login
+            for login, been_in in working
+            if been_in == "t" and not self.memory.get(login, "password")
+        ]
         self.people = [
-            self._colleague(login) for [login] in self.lab.table(working) if login != OPERATOR
+            self._colleague(login) for login, _ in working if login not in {OPERATOR, *own}
         ]
         self.story.scene(f"Входять {len(self.people)} людей, по {AT_ONCE} одночасно")
+        if own:
+            self.story.tell(f"без тих, хто вже ввійшов сам: {', '.join(own)}")
         new = [who.login for who in self.people if not self.memory.get(who.login, "password")]
         began = time.monotonic()
         for login in new:

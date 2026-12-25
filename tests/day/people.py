@@ -6,11 +6,12 @@ import os
 import re
 import secrets
 import threading
+import time
 from pathlib import Path
 
 import httpx
 
-from tests.browser import Browser, Page, one_time_code
+from tests.browser import CODE_SECONDS, Browser, Page, one_time_code
 from tests.day.lab import ROOT, Lab
 from tests.day.story import Story
 
@@ -40,6 +41,12 @@ class Memory:
             self._known.pop(login, None)
             self._save()
 
+    def forget_password(self, login: str) -> None:
+        """It was changed. The phone is still theirs."""
+        with self._one_at_a_time:
+            self._known.get(login, {}).pop("password", None)
+            self._save()
+
     def _save(self) -> None:
         descriptor = os.open(self._path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w") as file:
@@ -48,6 +55,10 @@ class Memory:
 
 class Refused(Exception):
     """The desk or the sign-in service said no."""
+
+
+class OtherPhone(Refused):
+    """Their second factor is on a phone that is not known here."""
 
 
 class Colleague:
@@ -75,7 +86,7 @@ class Colleague:
         while not page.address.startswith(self.desk):
             if page.form_with("username") is not None:
                 if tried:
-                    self.memory.forget(self.login)
+                    self.memory.forget_password(self.login)
                     return False
                 tried = True
             page = self._answer(page, password)
@@ -99,14 +110,21 @@ class Colleague:
             filled = {"totp": one_time_code(secret.encode()), "userLabel": "phone"}
             self.asked_for.append(SECOND_FACTOR)
         elif form := page.form_with("otp"):
-            secret = self.memory.get(self.login, SECOND_FACTOR)
-            if not secret:
-                raise Refused(f"the second factor of {self.login} is on a phone this day has not")
-            filled = {"otp": one_time_code(secret.encode())}
+            filled = {"otp": self._code()}
             self.asked_for.append(SECOND_FACTOR)
         else:
             raise Refused(f"a sign-in page that nobody expected: {page.text[:300]}")
         return self.browser.submit(page, form, filled)
+
+    def _code(self) -> str:
+        """What the phone shows. A code opens only once, so a refusal means to wait for the next."""
+        secret = self.memory.get(self.login, SECOND_FACTOR)
+        refused = self.asked_for.count(SECOND_FACTOR)
+        if not secret or refused > 1:
+            raise OtherPhone(f"{self.login} signs in with a phone that is not known here")
+        if refused:
+            time.sleep(CODE_SECONDS - time.time() % CODE_SECONDS)
+        return one_time_code(secret.encode())
 
     # --- the pages of the desk
 
@@ -188,15 +206,22 @@ class Door:
         self.operator = operator
 
     def lets_in(self, who: Colleague) -> None:
-        if who.sign_in():
-            return
-        password = (
-            self._console_password(who.login)
-            if who.login == self.operator.login
-            else self.first_password(who.login)
-        )
-        if not who.sign_in(password):
-            raise RuntimeError(f"{who.login}: the first password was refused")
+        try:
+            if who.sign_in():
+                return
+            password = (
+                self._console_password(who.login)
+                if who.login == self.operator.login
+                else self.first_password(who.login)
+            )
+            if not who.sign_in(password):
+                raise RuntimeError(f"{who.login}: the first password was refused")
+        except OtherPhone as error:
+            raise SystemExit(
+                f"{who.login} має другий фактор на телефоні, якого тут не знають.\n"
+                f"Прив'язати інший: uv run stack/keycloak.py lost-phone {who.login}\n"
+                "Або почати знову: make clean, make up."
+            ) from error
 
     def first_password(self, login: str) -> str:
         """The operator finds the envelope and reads the password out to them."""

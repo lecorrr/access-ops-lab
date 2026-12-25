@@ -112,7 +112,7 @@ def test_a_crowd_that_is_interrupted_at_the_door_loses_no_password(
 ) -> None:
     """An envelope opens only once, and new passwords for two thousand people take an hour."""
     lab = Lab()
-    monkeypatch.setattr(lab, "table", lambda question: [["ann"], ["bob"], ["cid"]])
+    monkeypatch.setattr(lab, "table", lambda question: [["ann", "f"], ["bob", "f"], ["cid", "f"]])
     load = Load(lab, Story(lab.company.about.timezone), Memory(tmp_path / "day.json"), 3)
 
     def open_envelope(login: str) -> str:
@@ -128,6 +128,26 @@ def test_a_crowd_that_is_interrupted_at_the_door_loses_no_password(
     next_time = Memory(tmp_path / "day.json")
     kept = [next_time.get(login, "password") for login in ("ann", "bob", "cid")]
     assert kept == ["for ann", "for bob", ""]
+
+
+def test_whoever_has_signed_in_by_themselves_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """make up invites everybody to do so, and a new password would shut them out again."""
+    lab = Lab()
+    monkeypatch.setattr(lab, "table", lambda question: [["ann", "f"], ["bob", "t"], ["cid", "t"]])
+    memory = Memory(tmp_path / "day.json")
+    memory.put("cid", "password", "known from the day")
+    load = Load(lab, Story(lab.company.about.timezone), memory, 3)
+    monkeypatch.setattr(load.door, "first_password", lambda login: f"for {login}")
+    monkeypatch.setattr("tests.load.scenes._signs_in", lambda who: Look("sign-in", 0.1))
+    load.everybody_signs_in()
+    load.close()
+    lab.http.close()
+    assert [who.login for who in load.people] == ["ann", "cid"]
+    assert not memory.get("bob", "password"), "nobody has ordered a new one"
+    assert "без тих, хто вже ввійшов сам: bob" in capsys.readouterr().out
+    assert not load.broken
 
 
 def test_unfinished_requests_hold_their_places_until_the_scene_is_over() -> None:

@@ -4,7 +4,7 @@ import argparse
 import sys
 import time
 
-from tests.browser import one_time_code
+from tests.browser import CODE_SECONDS, one_time_code
 from tests.day.lab import Lab
 from tests.day.people import SECOND_FACTOR, Memory
 from tests.day.scenes import OPERATOR, Day
@@ -18,7 +18,7 @@ def show(memory: Memory, login: str) -> int:
         return 1
     print(f"логін:  {login}\nпароль: {password}")
     if secret := memory.get(login, SECOND_FACTOR):
-        left = 30 - int(time.time()) % 30
+        left = CODE_SECONDS - int(time.time()) % CODE_SECONDS
         print(f"код:    {one_time_code(secret.encode())} (ще {left} с)")
     return 0
 

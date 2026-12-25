@@ -13,6 +13,11 @@ What a computer with many projects showed at once, and an empty one never did:
   what it needs now.
 - **A `make load` that was broken off could cost an hour the next time**: the first passwords that it had read
   were lost, and everybody needed a new one. It writes each of them down now.
+- **Whoever had signed in by themselves lost their password to `make load`**, although `make up` invites
+  everybody to do so. They keep it now, and the test does without them. Where neither it nor `make day` can
+  do without a person whose phone they do not know, they say how to go on.
+- **A one-time code that had been used a moment before sent both round in circles**, with the same code again
+  and again. Now they wait for the next one.
 - A `.env` that somebody has begun by hand is closed to everybody else before secrets go into it.
 
 The pipeline starts the lab without free addresses now, and gives the load test few open files.
